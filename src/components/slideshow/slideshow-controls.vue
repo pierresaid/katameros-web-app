@@ -26,6 +26,7 @@ const emit = defineEmits<{
     (e: 'go', unit: number): void,
     (e: 'zoom', value: number): void,
     (e: 'fullscreen'): void,
+    (e: 'second', id: number | null): void,
     (e: 'exit'): void,
     /** A menu is open: the controls stay */
     (e: 'menus', open: boolean): void,
@@ -50,11 +51,12 @@ const secondLanguages = computed(() => languages.filter(l => l.id !== readings.l
 
 // The main language follows the address, as everywhere in the app. Replaced
 // rather than pushed, so leaving the slideshow doesn't step back through it.
+// The hash marks the copy shown on the main screen (helpers/slideshowScreens.ts).
 function setLanguage(id: number) {
     const lang = findLanguage(id);
     if (!lang || lang.id === readings.language)
         return;
-    router.replace({ name: 'slideshow', params: { lang: lang.code }, query: route.query });
+    router.replace({ name: 'slideshow', params: { lang: lang.code }, query: route.query, hash: route.hash });
 }
 
 // Making the second language the main one swaps the two (App.vue's syncLanguage)
@@ -63,8 +65,9 @@ function swap() {
         setLanguage(readings.secondLanguage);
 }
 
+// Set by the slideshow page: on the copy, the slideshow on the other screen loads it
 function setSecond(id: number | null) {
-    readings.setSecondLanguage(id ?? null);
+    emit('second', id ?? null);
 }
 
 function onBandDown() {

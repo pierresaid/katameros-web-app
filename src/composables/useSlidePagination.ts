@@ -302,6 +302,8 @@ export function useSlidePagination(options: {
     frame: Ref<HTMLElement | null>,
     /** A hidden element inside the frame, to measure in */
     measurer: Ref<HTMLElement | null>,
+    /** false: nothing is cut (the copy on the main screen shows the slides it is sent) */
+    enabled?: Ref<boolean>,
 }) {
     const deck = shallowRef<SlideDeck>({ units: [], slides: [], starts: [] });
     let run = 0;
@@ -312,7 +314,7 @@ export function useSlidePagination(options: {
     let mounted = false;
 
     function schedule() {
-        if (!mounted || frameRequest)
+        if (!mounted || frameRequest || options.enabled?.value === false)
             return;
         frameRequest = requestAnimationFrame(() => {
             frameRequest = 0;
@@ -324,7 +326,7 @@ export function useSlidePagination(options: {
         const current = ++run;
         // Measuring with a fallback font would cut in the wrong places
         await document.fonts?.ready;
-        if (current !== run || !mounted)
+        if (current !== run || !mounted || options.enabled?.value === false)
             return;
         const frame = options.frame.value;
         const root = options.measurer.value;
@@ -351,7 +353,7 @@ export function useSlidePagination(options: {
         deck.value = { units, slides, starts };
     }
 
-    watch([options.units, options.langs, options.zoom], schedule);
+    watch([options.units, options.langs, options.zoom, () => options.enabled?.value], schedule);
 
     onMounted(() => {
         mounted = true;

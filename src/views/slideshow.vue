@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { capitalize, computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { capitalize, computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useHead } from '@unhead/vue';
+import { useWindowSize } from '@vueuse/core';
 import { Capacitor } from '@capacitor/core';
 import { StatusBar } from '@capacitor/status-bar';
 import { useReadings } from '@/store/readings';
@@ -12,6 +13,9 @@ import { findLanguage, languageDir } from '@/helpers/languages';
 import { getCopticMonth } from '@/helpers/copticMonth';
 import formatDate from '@/helpers/formatDate';
 import { canFullscreen, enterFullscreen, exitFullscreen, isFullscreen, onFullscreenChange } from '@/helpers/fullscreen';
+import {
+    closeCopy, COPY_HASH, isSlideshowCopy, onPeerMessage, presentSlideshow, sendToPeer, type CopyMessage, type ShownSlides,
+} from '@/helpers/slideshowScreens';
 import { useSlidePagination, type LangAttrs, type SlideDeck, type SlideLangs } from '@/composables/useSlidePagination';
 import { useWakeLock } from '@/composables/useWakeLock';
 import { SITE_URL } from '@/composables/useSeo';
@@ -38,7 +42,7 @@ function langAttrs(id: number | null | undefined): LangAttrs | null {
 
 // The languages of the readings on screen (their Bible says which), not of the
 // settings: those change before the new readings arrive
-const langs = computed<SlideLangs>(() => {
+const ownLangs = computed<SlideLangs>(() => {
     const primaryId = readings.bible?.languageId ?? readings.language;
     const secondId = readings.secondLanguage ? readings.secondBible?.languageId : null;
     return {
@@ -46,13 +50,48 @@ const langs = computed<SlideLangs>(() => {
         secondary: secondId && secondId !== primaryId ? langAttrs(secondId) : null,
     };
 });
-const units = computed(() => buildSlideUnits(readings.sections, langs.value.secondary ? readings.secondSections : null));
+const units = computed(() => buildSlideUnits(readings.sections, ownLangs.value.secondary ? readings.secondSections : null));
+
+// With a second screen, the slideshow there opens a copy of itself on the main
+// screen (helpers/slideshowScreens.ts). The copy cuts nothing: it draws the slides
+// it is sent at the second screen's size, scaled to its own window, so that both
+// screens show the very same lines. Set once the page is in place (hydration).
+const isCopy = ref(false);
+const shown = shallowRef<ShownSlides | null>(null);
 
 const stage = ref<HTMLElement | null>(null);
 const frame = ref<HTMLElement | null>(null);
 const measurer = ref<HTMLElement | null>(null);
 const zoom = computed(() => slideshow.zoom);
-const { deck } = useSlidePagination({ units, langs, zoom, frame, measurer });
+const { deck: cutDeck } = useSlidePagination({
+    units, langs: ownLangs, zoom, frame, measurer, enabled: computed(() => !isCopy.value),
+});
+const deck = computed<SlideDeck>(() => {
+    if (!isCopy.value)
+        return cutDeck.value;
+    const s = shown.value;
+    return s ? { units: s.units, slides: s.slides, starts: s.starts } : { units: [], slides: [], starts: [] };
+});
+const langs = computed(() => isCopy.value && shown.value ? shown.value.langs : ownLangs.value);
+
+const { width: windowWidth, height: windowHeight } = useWindowSize();
+const stageStyle = computed(() => {
+    const s = isCopy.value ? shown.value : null;
+    if (!s || !s.width || !s.height)
+        return { '--ss-zoom': slideshow.zoom };
+    const scale = Math.min(windowWidth.value / s.width, windowHeight.value / s.height);
+    const x = (windowWidth.value - s.width * scale) / 2;
+    const y = (windowHeight.value - s.height * scale) / 2;
+    return {
+        '--ss-zoom': s.zoom,
+        // The units of the second screen, for the sizes that follow the screen
+        '--ss-vw': `${s.width / 100}px`,
+        '--ss-vh': `${s.height / 100}px`,
+        width: `${s.width}px`,
+        height: `${s.height}px`,
+        transform: `translate(${x}px, ${y}px) scale(${scale})`,
+    };
+});
 
 const index = ref(0);
 const slide = computed(() => deck.value.slides[index.value]);
@@ -119,9 +158,9 @@ function findSpot(d: SlideDeck, at: SlideshowSpot | null): number {
     return 0;
 }
 
-watch(deck, d => {
+watch(cutDeck, d => {
     // Readings still loading: keep the spot for when they arrive
-    if (d.slides.length)
+    if (d.slides.length && !isCopy.value)
         index.value = findSpot(d, spot);
 });
 
@@ -133,6 +172,9 @@ function go(i: number) {
     if (target === index.value)
         return;
     index.value = target;
+    // The copy only says where it went: the slideshow keeps the spot
+    if (isCopy.value)
+        return sendToPeer(true, { type: 'index', index: target });
     spot = spotAt(d, target);
     if (spot)
         slideshow.lastSpot = { ...spot, date: day.value };
@@ -169,12 +211,25 @@ const positionLabel = computed(() => {
     return unitCount.value > 1 ? `${where}  ${index.value - unitStart.value + 1}/${unitCount.value}` : where;
 });
 
-const dateLabel = computed(() => {
+const ownDateLabel = computed(() => {
     const date = new Intl.DateTimeFormat(readings.languageCode, { weekday: 'long', day: 'numeric', month: 'long' })
         .format(readings.date);
     const [day, month] = readings.copticDate;
     return `${capitalize(date)} · ${day} ${getCopticMonth(month ?? 1)}`;
 });
+const dateLabel = computed(() => isCopy.value ? shown.value?.dateLabel ?? '' : ownDateLabel.value);
+
+// Nothing to show because the readings could not load
+const ownError = computed<ShownSlides['error']>(() => !readings.error || readings.sections ? ''
+    : readings.noConnection ? 'noConnection' : 'error');
+const loadError = computed(() => isCopy.value ? shown.value?.error ?? '' : ownError.value);
+
+function reload() {
+    if (isCopy.value)
+        sendToPeer(true, { type: 'reload' });
+    else
+        readings.getReadings();
+}
 
 const groups = computed(() => {
     const list: NavGroup[] = [];
@@ -194,8 +249,17 @@ const progress = computed(() => {
     return total ? `${((index.value + 1) / total) * 100}%` : '0%';
 });
 
+// Saved for every window: the slideshow on the other screen cuts its slides again
 function setZoom(value: number) {
     slideshow.zoom = Math.min(2, Math.max(0.5, Math.round(value * 10) / 10));
+}
+
+function setSecond(id: number | null) {
+    if (!isCopy.value)
+        return readings.setSecondLanguage(id);
+    // Saved for every window; the slideshow on the other screen loads its readings
+    readings.secondLanguage = id;
+    sendToPeer(true, { type: 'second', id });
 }
 
 // The controls show on mouse move or a tap in the middle, and fade away
@@ -288,7 +352,8 @@ function focusVisible(el: Element): boolean {
     }
 }
 
-// Arrows, Page Up/Down (presentation remotes), Space and Enter
+// Arrows, Page Up/Down (presentation remotes), Space and Enter. A remote's
+// "start/stop" button sends F5 (ignored), then Escape.
 function onKeydown(e: KeyboardEvent) {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || menusOpen.value)
         return;
@@ -328,6 +393,9 @@ function onKeydown(e: KeyboardEvent) {
         case 'F':
             toggleFullscreen();
             break;
+        case 'F5':
+            // Nothing, rather than reloading the page in the middle of the readings
+            break;
         case 'Escape':
             // In fullscreen the browser takes the first Escape to leave it
             if (isFullscreen())
@@ -345,15 +413,29 @@ const fullscreen = ref(false);
 const fullscreenSupported = ref(false);
 let stopFullscreenWatch = () => { };
 
+// With a second screen, the slideshow goes fullscreen there and opens its copy
+// on this screen again if it was closed; the copy goes fullscreen where it is
+function startFullscreen() {
+    if (isCopy.value)
+        return enterFullscreen();
+    const copyAddress = router.resolve({ name: 'slideshow', params: route.params, hash: COPY_HASH }).href;
+    void presentSlideshow(copyAddress);
+}
+
 function toggleFullscreen() {
     if (isFullscreen())
         exitFullscreen();
     else
-        enterFullscreen();
+        startFullscreen();
 }
 
-// Back to where the slideshow was opened from, or to the readings
+// Back to where the slideshow was opened from, or to the readings. The copy
+// closes, and the slideshow on the other screen with it.
 function exit() {
+    if (isCopy.value) {
+        sendToPeer(true, { type: 'end' });
+        return window.close();
+    }
     const lang = route.params.lang as string;
     const back = router.options.history.state.back;
     if (typeof back === 'string') {
@@ -364,10 +446,91 @@ function exit() {
     router.replace({ name: 'home', params: { lang } });
 }
 
+// The slideshow sends its copy the slides as cut for its screen, and that screen's size
+function sendSlides() {
+    const box = stage.value?.getBoundingClientRect();
+    if (isCopy.value || !box)
+        return;
+    const d = cutDeck.value;
+    sendToPeer(false, {
+        type: 'slides',
+        slides: {
+            units: d.units, slides: d.slides, starts: d.starts, langs: ownLangs.value, zoom: slideshow.zoom,
+            width: box.width, height: box.height, dateLabel: ownDateLabel.value, error: ownError.value, index: index.value,
+        },
+    });
+}
+
+watch([cutDeck, ownDateLabel, ownError], sendSlides, { flush: 'post' });
+watch(index, i => {
+    if (!isCopy.value)
+        sendToPeer(false, { type: 'index', index: i });
+});
+// Either window may change the language of the address: the other one follows
+watch(() => route.params.lang, code => {
+    if (typeof code === 'string')
+        sendToPeer(isCopy.value, { type: 'lang', code });
+});
+
+function onPeerMessageReceived(message: CopyMessage) {
+    switch (message.type) {
+        case 'hello':
+            sendSlides();
+            sendToPeer(false, { type: 'lang', code: route.params.lang as string });
+            break;
+        case 'slides':
+            shown.value = message.slides;
+            index.value = message.slides.index;
+            break;
+        case 'index':
+            if (isCopy.value)
+                index.value = message.index;
+            else
+                go(message.index);
+            break;
+        case 'lang':
+            if (message.code !== route.params.lang)
+                router.replace({ name: 'slideshow', params: { lang: message.code }, query: route.query, hash: route.hash });
+            break;
+        case 'second':
+            // Already saved by the copy: load its readings here
+            if (message.id !== (readings.secondBible?.languageId ?? null))
+                readings.setSecondLanguage(message.id);
+            break;
+        case 'reload':
+            readings.getReadings();
+            break;
+        case 'end':
+            exit();
+            break;
+    }
+}
+
+// The copy asks for the slides until they come: the slideshow may still be loading
+let helloTimer: ReturnType<typeof setTimeout> | undefined;
+let helloTries = 0;
+function askForSlides() {
+    if (shown.value)
+        return;
+    // The slideshow was closed before this window was ready
+    if (!window.opener || window.opener.closed || ++helloTries > 40)
+        return window.close();
+    sendToPeer(true, { type: 'hello' });
+    helloTimer = setTimeout(askForSlides, 500);
+}
+
 useWakeLock();
 
 let htmlOverflow = '';
+let stopPeerMessages = () => { };
 onMounted(() => {
+    isCopy.value = isSlideshowCopy();
+    stopPeerMessages = onPeerMessage(isCopy.value, onPeerMessageReceived);
+    if (isCopy.value)
+        askForSlides();
+    else
+        // The slideshow's page closes or reloads: its copy closes too
+        window.addEventListener('pagehide', closeCopy);
     fullscreenSupported.value = canFullscreen();
     fullscreen.value = isFullscreen();
     stopFullscreenWatch = onFullscreenChange(() => { fullscreen.value = isFullscreen(); });
@@ -385,6 +548,11 @@ onMounted(() => {
 onBeforeUnmount(() => {
     window.removeEventListener('keydown', onKeydown);
     stopFullscreenWatch();
+    stopPeerMessages();
+    clearTimeout(helloTimer);
+    window.removeEventListener('pagehide', closeCopy);
+    if (!isCopy.value)
+        closeCopy();
     clearTimeout(hideTimer);
     document.documentElement.style.overflow = htmlOverflow;
     exitFullscreen();
@@ -394,8 +562,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div ref="stage" class="ss-stage" :class="{ 'ss-idle': !controlsVisible }" :style="{ '--ss-zoom': slideshow.zoom }"
-        tabindex="-1" @pointermove="onPointerMove">
+    <div ref="stage" class="ss-stage" :class="{ 'ss-idle': !controlsVisible, 'ss-copy': isCopy && !!shown }"
+        :style="stageStyle" tabindex="-1" @pointermove="onPointerMove">
         <div ref="frame" class="ss-frame" @pointerdown="onPointerDown" @pointerup="onPointerUp"
             @pointercancel="cancelPress">
             <div ref="measurer" class="ss-measure" aria-hidden="true" />
@@ -405,10 +573,10 @@ onBeforeUnmount(() => {
                 aria-roledescription="slide"
                 :aria-label="t('slideshow.slide', { n: index + 1, total: deck.slides.length })" />
             <div v-else class="ss-status">
-                <template v-if="readings.error && !readings.sections">
-                    <p>{{ t(readings.noConnection ? 'error.noConnection' : 'error.loadingReadings') }}</p>
+                <template v-if="loadError">
+                    <p>{{ t(loadError === 'noConnection' ? 'error.noConnection' : 'error.loadingReadings') }}</p>
                     <!-- Offline, the readings come by themselves when the connection is back -->
-                    <v-btn v-if="!readings.noConnection" variant="tonal" @click="readings.getReadings()">{{ t('reload') }}</v-btn>
+                    <v-btn v-if="loadError !== 'noConnection'" variant="tonal" @click="reload">{{ t('reload') }}</v-btn>
                 </template>
                 <CopticCrossOutlineAnimated v-else class="ss-cross" />
             </div>
@@ -416,7 +584,8 @@ onBeforeUnmount(() => {
         <SlideshowControls :visible="controlsVisible" :label="positionLabel" :date-label="dateLabel" :groups="groups"
             :current="slide?.unit ?? -1" :zoom="slideshow.zoom" :fullscreen="fullscreen"
             :fullscreen-supported="fullscreenSupported" @go="goToUnit" @zoom="setZoom" @fullscreen="toggleFullscreen"
-            @exit="exit" @menus="menusOpen = $event" @hover="bandHovered = $event" @reveal="showControls" />
+            @second="setSecond" @exit="exit" @menus="menusOpen = $event" @hover="bandHovered = $event"
+            @reveal="showControls" />
         <div class="ss-progress" :style="{ width: progress }" />
     </div>
 </template>
@@ -425,8 +594,9 @@ onBeforeUnmount(() => {
 /* Not scoped: the hidden copies the slides are measured on (useSlidePagination.ts)
    are built outside Vue and need the very same rules */
 .ss-stage {
-    /* Text size follows the screen (projector or phone), times the reader's own size */
-    --ss-font: calc(clamp(15px, min(3.3vh, 2.15vw), 80px) * var(--ss-zoom, 1));
+    /* Text size follows the screen (projector or phone), times the reader's own size.
+       --ss-vh/--ss-vw: the copy on the main screen takes the second screen's units */
+    --ss-font: calc(clamp(15px, min(3.3 * var(--ss-vh, 1vh), 2.15 * var(--ss-vw, 1vw)), 80px) * var(--ss-zoom, 1));
     --ss-gap: calc(var(--ss-font) * 1.4);
     position: fixed;
     inset: 0;
@@ -434,10 +604,10 @@ onBeforeUnmount(() => {
     display: flex;
     flex-direction: column;
     padding:
-        max(env(safe-area-inset-top), clamp(10px, 3.5vh, 44px))
-        max(env(safe-area-inset-right), clamp(14px, 4vw, 80px))
+        max(env(safe-area-inset-top), clamp(10px, 3.5 * var(--ss-vh, 1vh), 44px))
+        max(env(safe-area-inset-right), clamp(14px, 4 * var(--ss-vw, 1vw), 80px))
         env(safe-area-inset-bottom)
-        max(env(safe-area-inset-left), clamp(14px, 4vw, 80px));
+        max(env(safe-area-inset-left), clamp(14px, 4 * var(--ss-vw, 1vw), 80px));
     background: rgb(var(--v-theme-background));
     color: rgb(var(--v-theme-on-background));
     font-size: var(--ss-font);
@@ -445,6 +615,15 @@ onBeforeUnmount(() => {
     user-select: none;
     -webkit-user-select: none;
     overscroll-behavior: none;
+}
+
+/* The copy on the main screen: the second screen's slideshow at that screen's
+   size (set inline), scaled to fit this window */
+.ss-stage.ss-copy {
+    inset: auto;
+    top: 0;
+    left: 0;
+    transform-origin: 0 0;
 }
 
 .ss-stage.ss-idle,
@@ -614,7 +793,7 @@ onBeforeUnmount(() => {
 }
 
 .ss-cross {
-    width: min(28vh, 40vw);
+    width: min(28 * var(--ss-vh, 1vh), 40 * var(--ss-vw, 1vw));
     height: auto;
     opacity: 0.8;
 }

@@ -16,8 +16,9 @@ import { useCurrentLang } from '@/composables/useCurrentLang';
 import { SYNAX_LANGS } from '@/consts/supportedLangs';
 import { useDisplay } from 'vuetify';
 import { useBackClose } from '@/composables/useBackClose';
-import { enterFullscreen } from '@/helpers/fullscreen';
+import { COPY_HASH, presentSlideshow } from '@/helpers/slideshowScreens';
 import { track } from '@/helpers/track';
+import { useRouter } from 'vue-router';
 const menu = useMenu()
 const { mobile, width } = useDisplay()
 useBackClose(() => menu.navOpen && mobile.value, () => { menu.navOpen = false })
@@ -36,11 +37,13 @@ if (hydrating) {
 const { t } = useI18n()
 const readings = useReadings();
 const lang = useCurrentLang();
+const router = useRouter();
 
 function openSlideshow() {
     // The browser only allows fullscreen during the click itself, so ask now,
-    // before the route changes
-    enterFullscreen()
+    // before the route changes. With a second screen, the slides go fullscreen
+    // there and a copy opens on this screen (helpers/slideshowScreens.ts).
+    void presentSlideshow(router.resolve({ name: 'slideshow', params: { lang: lang.value }, hash: COPY_HASH }).href)
     // The drawer is not shown in the slideshow: close it for the way back
     if (mobile.value)
         menu.navOpen = false
