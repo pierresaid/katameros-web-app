@@ -172,9 +172,12 @@ onMounted(() => {
   --fast-accent-border: rgba(63, 176, 191, 0.55);
 }
 
+/* Arial Coptic, cut down to its Coptic letters and marks (the logo's only
+   use): Unicode Coptic, so the text is written in Coptic letters. */
 @font-face {
-  font-family: "Avva Shenouda";
-  src: url("/fonts/Avva_Shenouda.ttf");
+  font-family: "Arial Coptic";
+  src: url("/fonts/ArialCoptic.woff2") format("woff2");
+  unicode-range: U+0020, U+00A0, U+0300-0301, U+0303, U+0305, U+0309, U+0323, U+035C-035F, U+0361, U+03E2-03EF, U+2C80-2CFF;
 }
 
 @font-face {
@@ -265,7 +268,7 @@ onMounted(() => {
 
 
 .coptic {
-  font-family: "Avva Shenouda";
+  font-family: "Arial Coptic";
 }
 
 .kt {
@@ -292,7 +295,7 @@ button, a, input, textarea, select, [role="button"] {
    the overlay container (dialogs, menus, snackbars) mounts OUTSIDE
    .v-application, so all three roots must carry the family. Arabic glyphs
    fall through to ScheherazadeNew; the RTL overrides below still win
-   through their !important. Display faces (Suez One, Avva Shenouda) and
+   through their !important. Display faces (Suez One, Arial Coptic) and
    the mdi icon font set their own family on more specific selectors. */
 html,
 .v-application,

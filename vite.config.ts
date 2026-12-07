@@ -42,7 +42,7 @@ export default defineConfig({
       srcDir: 'src',
       filename: 'sw.ts',
       injectManifest: {
-        // ttf: the titles, logo and Arabic fonts, so they are there offline too
+        // ttf: the titles and Arabic fonts, so they are there offline too (the logo font is woff2)
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,ttf}'],
         globIgnores: [
           // Not the thousands of story pages: every visitor would download them all

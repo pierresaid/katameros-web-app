@@ -23,9 +23,9 @@ const lang = useCurrentLang();
         </template>
         <v-app-bar-title style="display: flex; margin-left: 0px;">
             <router-link :to="{ name: 'home', params: { lang } }" aria-label="Katameros">
-                <!-- Not a heading: "Katameroc" is Latin text drawn with a Coptic
-                     font, and search engines were surfacing it as a page title. -->
-                <span class="coptic kt" aria-hidden="true">Katameroc</span>
+                <!-- Not a heading: search engines were surfacing the logo as a
+                     page title. The link's label reads it out. -->
+                <span class="coptic kt" aria-hidden="true">Ⲕⲁⲧⲁⲙⲉⲣⲟⲥ</span>
             </router-link>
         </v-app-bar-title>
 
