@@ -14,6 +14,9 @@ export interface StoryText {
 // version replaces the stories, and removes these with the older ones.
 const bundleKey = (version: number, languageId: number) => `__texts-${version}-${languageId}`;
 
+// About 10 ms of folding on a phone
+const FOLD_AT_ONCE = 100;
+
 const loading = new Map<string, Promise<Map<string, StoryText>>>();
 
 /** The text of every saved story of a language, by slug, for searching. */
@@ -45,5 +48,14 @@ async function readTexts(languageId: number, version: number): Promise<Map<strin
         list = found;
         storyCache.setItem(key, list).catch(() => { });
     }
-    return new Map(list.map(([slug, text]) => [slug, { text, folded: normalizeSearchText(text) }]));
+    // Folded a few stories at a time: all at once, the page could not answer
+    // for a moment on a phone, while the first word was still being typed
+    const texts = new Map<string, StoryText>();
+    for (let i = 0; i < list.length; i += FOLD_AT_ONCE) {
+        if (i)
+            await new Promise(resolve => setTimeout(resolve));
+        for (const [slug, text] of list.slice(i, i + FOLD_AT_ONCE))
+            texts.set(slug, { text, folded: normalizeSearchText(text) });
+    }
+    return texts;
 }

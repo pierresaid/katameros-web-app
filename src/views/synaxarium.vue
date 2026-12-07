@@ -46,10 +46,15 @@
     </div>
 
     <div ref="scrollEl" class="synax-scroll" @scroll.passive="onScroll">
-      <div v-if="mounted" ref="listEl" class="synax-list">
-        <!-- The calendar, day by day -->
-        <template v-if="mode === 'browse'">
-          <section v-for="month in monthGroups" :key="month.month">
+      <!-- Plain links, opened by one handler: 860 router-links were slow to draw and update on a phone -->
+      <div v-if="mounted" class="synax-list" @click="openStory">
+        <!-- The calendar, day by day. Kept (hidden) during a search, and a month is
+             only drawn again when it changes: drawing the whole calendar again
+             at each letter typed, or each month passed while scrolling, held a
+             phone for a few hundred milliseconds. (On the months: Vue keeps one
+             memo per loop of the template, so a memo on the days would never hold.) -->
+        <div v-show="mode === 'browse'" ref="calendarEl">
+          <section v-for="month in monthGroups" :key="month.month" v-memo="[month, selectedIn(month), storyBase]">
             <h2 class="synax-month-title" :data-month="month.month">{{ month.name }}</h2>
             <div v-for="day in month.days" :key="day.key" class="synax-day"
               :class="{ 'synax-day--today': day.today, 'synax-day--selected': isSelected(day) }" :data-day="day.key">
@@ -58,32 +63,31 @@
                 <span v-if="day.gregorian">{{ day.gregorian }}</span>
                 <span v-if="day.today" class="synax-day-badge">{{ $t('synaxarium.today') }}</span>
               </div>
-              <router-link v-for="entry in day.entries" :key="entry.Slug" :to="storyRoute(entry.Slug)"
-                class="synax-row" :data-slug="entry.Slug" @click="rememberOpened(entry.Slug, $event)">
+              <a v-for="entry in day.entries" :key="entry.Slug" :href="storyBase + entry.Slug + '/'" class="synax-row"
+                :data-slug="entry.Slug">
                 <span class="synax-row-title">{{ entry.Title }}</span>
-              </router-link>
+              </a>
             </div>
           </section>
-        </template>
+        </div>
 
         <!-- Words searched for: in the titles first, then in the stories -->
-        <template v-else>
+        <div v-if="mode === 'search'" ref="resultsEl">
           <section v-if="shownTitleMatches.length">
             <h2 class="synax-results-title">{{ $t('synaxarium.inTitles') }}</h2>
-            <router-link v-for="entry in shownTitleMatches" :key="entry.Slug" :to="storyRoute(entry.Slug)"
-              class="synax-row synax-row--dated" :data-slug="entry.Slug" @click="rememberOpened(entry.Slug, $event)">
+            <a v-for="entry in shownTitleMatches" :key="entry.Slug" :href="storyBase + entry.Slug + '/'"
+              class="synax-row synax-row--dated" :data-slug="entry.Slug">
               <span class="synax-row-date">
                 <span class="synax-row-day">{{ entry.Day }}</span>
                 <span class="synax-row-month">{{ getCopticMonth(entry.Month) }}</span>
               </span>
               <span class="synax-row-title" v-html="highlightTokens(entry.Title, tokens)"></span>
-            </router-link>
+            </a>
           </section>
           <section v-if="shownTextMatches.length">
             <h2 class="synax-results-title">{{ $t('synaxarium.inText') }}</h2>
-            <router-link v-for="match in shownTextMatches" :key="match.entry.Slug" :to="storyRoute(match.entry.Slug)"
-              class="synax-row synax-row--dated" :data-slug="match.entry.Slug"
-              @click="rememberOpened(match.entry.Slug, $event)">
+            <a v-for="match in shownTextMatches" :key="match.entry.Slug" :href="storyBase + match.entry.Slug + '/'"
+              class="synax-row synax-row--dated" :data-slug="match.entry.Slug">
               <span class="synax-row-date">
                 <span class="synax-row-day">{{ match.entry.Day }}</span>
                 <span class="synax-row-month">{{ getCopticMonth(match.entry.Month) }}</span>
@@ -92,10 +96,10 @@
                 <span class="synax-row-title" v-html="highlightTokens(match.entry.Title, tokens)"></span>
                 <span class="synax-row-excerpt" v-html="match.excerpt"></span>
               </span>
-            </router-link>
+            </a>
           </section>
           <p v-if="!resultCount && textState !== 'loading'" class="synax-empty">{{ $t('synaxarium.noResults') }}</p>
-        </template>
+        </div>
       </div>
     </div>
 
@@ -221,6 +225,8 @@ const monthGroups = computed(() => {
 // The day chosen in the date picker, outlined in the list
 const selectedDay = ref<{ month: number, day: number } | null>(null);
 const isSelected = (day: DayGroup) => selectedDay.value?.month === day.month && selectedDay.value?.day === day.day;
+// The chosen day in a month (0: not in this one)
+const selectedIn = (month: MonthGroup) => selectedDay.value?.month === month.month ? selectedDay.value.day : 0;
 // The picker opens on that day this year, or on today
 const pickerDate = computed(() => selectedDay.value && today.value
   ? copticToGregorian(selectedDay.value.month, selectedDay.value.day, today.value.year)
@@ -228,7 +234,8 @@ const pickerDate = computed(() => selectedDay.value && today.value
 
 const scrollEl = ref<HTMLElement | null>(null);
 const monthsEl = ref<HTMLElement | null>(null);
-const listEl = ref<HTMLElement | null>(null);
+const calendarEl = ref<HTMLElement | null>(null);
+const resultsEl = ref<HTMLElement | null>(null);
 // A little room above a day or month reached from a button
 const TOP_GAP = 6;
 
@@ -251,7 +258,7 @@ function scrollToDay(month: number, day: number): DayGroup | undefined {
   const days = monthGroups.value.flatMap(m => m.days);
   const target = days.find(d => d.month > month || (d.month === month && d.day >= day)) ?? days[0];
   if (target)
-    scrollToElement(listEl.value?.querySelector(`[data-day="${target.key}"]`));
+    scrollToElement(calendarEl.value?.querySelector(`[data-day="${target.key}"]`));
   return target;
 }
 
@@ -273,7 +280,7 @@ function showSpot() {
   const spot = pendingSpot;
   pendingSpot = null;
   if (spot && spot.day === undefined) {
-    scrollToElement(listEl.value?.querySelector(`h2[data-month="${spot.month}"]`));
+    scrollToElement(calendarEl.value?.querySelector(`h2[data-month="${spot.month}"]`));
     return;
   }
   const wanted = spot ?? selectedDay.value ?? today.value;
@@ -299,11 +306,11 @@ const activeMonth = ref<number | null>(null);
 
 function updateActiveMonth() {
   const box = scrollEl.value;
-  if (mode.value !== 'browse' || !listEl.value || !box)
+  if (mode.value !== 'browse' || !calendarEl.value || !box)
     return;
   const limit = box.getBoundingClientRect().top + TOP_GAP + 1;
   let current = monthGroups.value[0]?.month ?? null;
-  for (const title of listEl.value.querySelectorAll<HTMLElement>('h2[data-month]')) {
+  for (const title of calendarEl.value.querySelectorAll<HTMLElement>('h2[data-month]')) {
     if (title.getBoundingClientRect().top > limit)
       break;
     current = Number(title.dataset.month);
@@ -354,21 +361,35 @@ watch(searchQuery, async (value) => {
   }
 });
 
-// Each story has its own page
+// Each story has its own page, under the list's address
 const storyRoute = (slug: string) => ({ name: 'synaxarium-story', params: { lang: lang.value, slug } });
+const storyBase = computed(() => router.resolve({ name: 'synaxarium', params: { lang: lang.value } }).href);
+
+// A row's link opens its story here, like a router-link; with a key held
+// (a new tab or window) the browser follows it
+function openStory(event: MouseEvent) {
+  const row = (event.target as HTMLElement | null)?.closest<HTMLAnchorElement>('a[data-slug]');
+  const slug = row?.dataset.slug;
+  if (!row || !slug)
+    return;
+  rememberOpened(slug, row);
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+    return;
+  event.preventDefault();
+  router.push(storyRoute(slug));
+}
 
 // The results in their order: the matches in the titles, then in the texts
 const resultEntries = computed(() => [...titleMatches.value, ...textMatches.value.map(m => m.entry)]);
 
 // Kept on the way to a story: where its row was, so the list comes back to it,
 // and the results it was in, which the story's previous and next follow
-function rememberOpened(slug: string, event: MouseEvent) {
-  const row = event.currentTarget as HTMLElement | null;
+function rememberOpened(slug: string, row: HTMLElement) {
   const box = scrollEl.value;
   const search = mode.value === 'search';
   synaxStore.opened = {
     slug,
-    offset: row && box ? row.getBoundingClientRect().top - box.getBoundingClientRect().top : TOP_GAP,
+    offset: box ? row.getBoundingClientRect().top - box.getBoundingClientRect().top : TOP_GAP,
     shown: shownCount.value,
     slugs: search ? resultEntries.value.map(e => e.Slug) : [],
     tokens: search ? [...tokens.value] : [],
@@ -394,7 +415,8 @@ async function showReturned(slug: string) {
       Math.ceil((index + 1) / RESULTS_PAGE) * RESULTS_PAGE);
     await nextTick();
   }
-  const row = listEl.value?.querySelector(`[data-slug="${slug}"]`);
+  const shown = mode.value === 'search' ? resultsEl.value : calendarEl.value;
+  const row = shown?.querySelector(`[data-slug="${slug}"]`);
   if (row)
     scrollToElement(row, synaxStore.opened?.offset ?? TOP_GAP);
   else if (mode.value === 'browse')
