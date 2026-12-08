@@ -1,4 +1,10 @@
 {
+    "readings": {
+        "today": "Dzisiaj",
+        "dayOfFast": "dzień {n} z {total}",
+        "next": "Dalej: {section}",
+        "backToTop": "Do góry"
+    },
     "aria": {
         "cross": "Przechodzić",
         "langPicker": "Wybór języka",

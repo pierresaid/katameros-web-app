@@ -1,5 +1,6 @@
 <template>
     <div class="subSection mb-10">
+        <div class="subSection-ornament" aria-hidden="true"><span>✠</span></div>
         <h2 v-if="subSection.title" class="subSection-title">{{ subSection.title }}</h2>
         <div v-if="subSection.introduction" class="subSection-introduction" v-html="subSection.introduction.replace(/\n/g, '<br>')"></div>
 
@@ -67,34 +68,69 @@ const verseFontSize = computed(() => {
 </script>
 
 <style>
-.subSection-introduction {
-    color: #d04444;
-    margin-top: 10px;
-    margin-bottom: 10px;
-    font-size: v-bind('verseFontSize + "rem"');
+.subSection {
+    scroll-margin-top: 80px;
 }
 
-.v-theme--dark .subSection-introduction {
-    color: #ff5353;
+/* A thin rule with a cross between the readings of a service, as in the
+   printed lectionaries: the eye finds where one reading ends */
+.subSection-ornament {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin: 8px auto 12px;
+    max-width: 220px;
+    color: rgb(var(--v-theme-primary));
+    font-size: 1.1rem;
+    line-height: 1;
+}
+
+.subSection-ornament::before,
+.subSection-ornament::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(to var(--ornament-fade, right), transparent, rgba(var(--v-theme-on-surface), 0.2));
+}
+
+.subSection-ornament::after {
+    background: linear-gradient(to var(--ornament-fade, right), rgba(var(--v-theme-on-surface), 0.2), transparent);
+}
+
+.v-theme--light .subSection-ornament {
+    color: #c79100;
+}
+
+/* The rubrics: in red, as the church books print them */
+.subSection-introduction {
+    color: var(--rubric);
+    margin-top: 14px;
+    margin-bottom: 18px;
+    font-size: v-bind('verseFontSize + "rem"');
+    line-height: 1.55;
+    text-wrap: pretty;
 }
 
 .subSection-title {
     font-family: "Suez one";
     text-align: center;
     font-weight: 400;
+    line-height: 1.2;
+    margin-bottom: 4px;
+    text-wrap: balance;
     font-size: v-bind('subSectionTitleSize + "rem"');
 }
 
 .reading {
     margin-top: 10px;
-    margin-bottom: 40px;
+    margin-bottom: 36px;
 }
 
 /* Bilingual side-by-side layout */
 .bilingual-row {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 1rem;
+    gap: 2rem;
     align-items: start;
 }
 

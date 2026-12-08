@@ -62,7 +62,7 @@ import { computed } from '@vue/reactivity';
 import { useMenu } from '../../store/menu';
 import { useReadings } from '../../store/readings';
 import { type Reading, type Verse } from '../../types/readings.js';
-import { findSecondVerse, formatRef } from '../../helpers/readingPairs';
+import { displayRef, findSecondVerse } from '../../helpers/readingPairs';
 import { languageDir } from '../../helpers/languages';
 
 const props = defineProps<{
@@ -113,17 +113,15 @@ const refFontSize = computed(() => {
     return Number((zoom.value * refBaseSize).toFixed(2));
 });
 
-const Ref = computed(() => formatRef(reading.passages))
+const Ref = computed(() => displayRef(reading.passages))
 
 </script>
 
 <style>
 .reading-introduction {
-    color: #d04444;
-}
-
-.v-theme--dark .reading-introduction {
-    color: #ff5353;
+    color: var(--rubric);
+    line-height: 1.55;
+    text-wrap: pretty;
 }
 
 .introduction~.introduction {
@@ -131,25 +129,41 @@ const Ref = computed(() => formatRef(reading.passages))
 }
 
 .reading-conclusion {
-    text-align: right;
-    color: #d04444;
+    text-align: end;
+    color: var(--rubric);
+    margin-top: 14px;
+    text-wrap: balance;
 }
 
-.v-theme--dark .reading-conclusion {
-    color: #ff5353;
-}
-
-/* 1.5: the same room between lines as the red introductions around the
-   verses, so the eye finds the start of the next line easily */
+/* 1.6: the room between lines of a book page, so the eye finds the start of
+   the next line easily on a long passage */
 .verse-text {
-    line-height: 1.5;
+    line-height: 1.6;
     margin-bottom: 10px;
+    text-wrap: pretty;
 }
 
+/* The passage's reference, as a label that heads the text: small capitals
+   with an amber mark, found at a glance when scrolling */
 .ref {
-    font-weight: 500;
-    font-size: v-bind('refFontSize + "rem"');
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: v-bind('(refFontSize * 0.78).toFixed(2) + "rem"');
+    letter-spacing: 0.06em;
     text-transform: uppercase;
+    color: rgba(var(--v-theme-on-surface), 0.78);
+    margin-top: 6px;
+}
+
+.ref::before {
+    content: "";
+    flex: none;
+    width: 4px;
+    height: 1.25em;
+    border-radius: 2px;
+    background-color: rgb(var(--v-theme-primary));
 }
 
 .custom-html {

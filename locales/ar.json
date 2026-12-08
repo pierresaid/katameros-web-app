@@ -1,4 +1,10 @@
 {
+    "readings": {
+        "today": "اليوم",
+        "dayOfFast": "اليوم {n} من {total}",
+        "next": "التالي: {section}",
+        "backToTop": "العودة إلى الأعلى"
+    },
     "home": "الصفحة الرئيسية",
     "theme": "السمة",
     "spacing": "تباعد",
