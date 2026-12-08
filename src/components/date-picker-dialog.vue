@@ -347,9 +347,8 @@ function onSave() {
     margin-inline: auto;
 }
 
-/* Vuetify rounds a dialog's card at 4px with a rule of three classes */
-.v-dialog > .v-overlay__content > .v-card.date-dialog-card {
-    border-radius: 20px;
+.v-card.date-dialog-card {
+    border-radius: 16px;
 }
 
 /* The tab bar restyled as the app's segmented pill control (see
@@ -395,26 +394,6 @@ function onSave() {
     --dp-primary-color: var(--primary-color);
     --dp-primary-text-color: #3a2a00;
     --dp-marker-color: var(--feast-accent);
-}
-
-/* The dialog is already the frame: no second border around the calendar */
-.date-dialog-card .dp__menu {
-    border: none;
-}
-
-/* The days of the week as quiet column labels, below the dates in weight */
-.date-dialog-card .dp__calendar_header_item {
-    font-size: 0.8rem;
-    font-weight: 600;
-    color: rgba(var(--v-theme-on-surface), 0.55);
-}
-
-.date-dialog-card .dp__calendar_header_separator {
-    display: none;
-}
-
-.date-dialog-card .dp__active_date {
-    font-weight: 700;
 }
 
 .dp__marker_dot {

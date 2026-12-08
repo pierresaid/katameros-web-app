@@ -119,9 +119,11 @@ const Ref = computed(() => displayRef(reading.passages))
 
 <style>
 .reading-introduction {
-    color: var(--rubric);
-    line-height: 1.55;
-    text-wrap: pretty;
+    color: #d04444;
+}
+
+.v-theme--dark .reading-introduction {
+    color: #ff5353;
 }
 
 .introduction~.introduction {
@@ -129,18 +131,19 @@ const Ref = computed(() => displayRef(reading.passages))
 }
 
 .reading-conclusion {
-    text-align: end;
-    color: var(--rubric);
-    margin-top: 14px;
-    text-wrap: balance;
+    text-align: right;
+    color: #d04444;
 }
 
-/* 1.6: the room between lines of a book page, so the eye finds the start of
-   the next line easily on a long passage */
+.v-theme--dark .reading-conclusion {
+    color: #ff5353;
+}
+
+/* 1.5: the same room between lines as the red introductions around the
+   verses, so the eye finds the start of the next line easily */
 .verse-text {
-    line-height: 1.6;
+    line-height: 1.5;
     margin-bottom: 10px;
-    text-wrap: pretty;
 }
 
 /* The passage's reference, as a label that heads the text: small capitals

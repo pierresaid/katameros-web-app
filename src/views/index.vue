@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { capitalize } from 'vue';
+import { capitalize, ref } from 'vue';
 import ReadingSections from '../components/readings/reading-sections.vue';
 import DatePickerDialog from '../components/date-picker-dialog.vue';
 import { computed } from '@vue/reactivity';
@@ -18,10 +18,16 @@ const readings = useReadings();
 const menu = useMenu()
 
 let date = computed(() => new Intl.DateTimeFormat(readings.languageCode, { day: "numeric", month: "long", weekday: 'long' }).format(readings.date).split(' ').map(x => capitalize(x)).join(' '));
-// "29 Hatour 1743": the year too, so the line reads as a date of its own
 let copticDate = computed(() => {
-    const [day, month, year] = readings.copticDate;
-    return `${day} ${getCopticMonth(month ?? 1)} ${year}`;
+
+
+    const [day, month] = readings.date
+        .toLocaleDateString("fr-FR-u-ca-coptic", {
+            month: "numeric",
+            day: "numeric",
+        })
+        .split("/");
+    return `${Number(day)} ${getCopticMonth(Number(month))}`;
 });
 
 const DAY_MS = 86400000;
@@ -29,8 +35,8 @@ function startOfDay(d: Date) {
     return new Date(d.getFullYear(), d.getMonth(), d.getDate());
 }
 
-// Both the build and the browser start on their own today: equal at
-// hydration, so the button is drawn the same on both sides
+// The build and the browser each start on their own today: equal while the
+// page is adopted, so the button is drawn the same on both sides
 const isToday = computed(() => +startOfDay(readings.date) === +startOfDay(new Date()));
 
 function goToToday() {
@@ -40,13 +46,12 @@ function goToToday() {
 
 // The fast the day falls in, and which of its days it is. The calendar dialog
 // already loads this year's fasts and last year's (the Nativity fast starts in
-// November); nothing is asked for here.
+// November): nothing is asked for here.
 const feasts = useFeasts();
 const fast = computed(() => {
     const day = startOfDay(readings.date);
     const year = day.getFullYear();
-    const periods = [...feasts.fastsForYear(year), ...feasts.fastsForYear(year - 1)];
-    for (const period of periods) {
+    for (const period of [...feasts.fastsForYear(year), ...feasts.fastsForYear(year - 1)]) {
         const start = startOfDay(new Date(period.start));
         const end = startOfDay(new Date(period.end));
         if (period.name && start <= day && day <= end)
@@ -66,63 +71,62 @@ function setDate(inc: number) {
 </script>
 
 <template>
-    <header class="day-hero" :class="{ 'is-loading': readings.preloading }">
+    <div class="text-center date">
         <h1 class="d-sr-only">{{ $t('seo.homeHeading') }}</h1>
-        <CopticCrossOutline class="day-hero-cross" :animate="readings.preloading" />
-        <div class="day-hero-date">
-            <ClientOnly>
-                <template #placeholder><span class="date-placeholder" aria-hidden="true">&nbsp;</span></template>
-                {{ date }}
-            </ClientOnly>
+        <CopticCrossOutline style="width : 120px; height: 120px;" :animate="readings.preloading" />
+        <div class="g-date">
+            <span class="g-date-text">
+                <ClientOnly>
+                    <template #placeholder><span class="date-placeholder" aria-hidden="true">&nbsp;</span></template>
+                    {{ date }}
+                </ClientOnly>
+            </span>
+            <v-locale-provider :rtl="false" class="date-control-wrap">
+                <div class="date-control">
+                    <v-btn icon="mdi-chevron-left" @click="setDate(-1)" size="small" variant="text"
+                         :aria-label="$t('aria.prevDay')" />
+                    <v-btn icon="mdi-calendar" size="small" variant="text" class="date-control-cal"
+                        @click="menu.dateDialog = true" :aria-label="$t('aria.openDatePicker')" />
+                    <v-btn icon="mdi-chevron-right" @click="setDate(1)" size="small" variant="text"
+                         :aria-label="$t('aria.nextDay')" />
+                    <DatePickerDialog v-model="menu.dateDialog" />
+                </div>
+            </v-locale-provider>
         </div>
-        <div class="day-hero-coptic">
+        <div>
             <ClientOnly>
                 <template #placeholder><span class="date-placeholder" aria-hidden="true">&nbsp;</span></template>
                 {{ copticDate }}
             </ClientOnly>
         </div>
-
-        <!-- What sets the day apart: its feast, the Sunday of the month, the
-             fast it falls in. All of it arrives after the page is shown. -->
+        <Transition name="fade">
+            <div v-if="readings.periodInfo">
+                {{ readings.periodInfo }}
+            </div>
+        </Transition>
+        <Transition name="fade">
+            <div v-if="readings.title">
+                {{ readings.title }}
+            </div>
+        </Transition>
+        <!-- The fast the day falls in, and the way back to today from another day.
+             Both depend on the visitor's day: drawn once the page is in place. -->
         <ClientOnly>
             <Transition name="fade">
-                <div v-if="readings.title || readings.periodInfo || fast" class="day-hero-tags">
-                    <span v-if="readings.title" class="day-tag day-tag--feast">
-                        <v-icon icon="mdi-star-four-points" size="14" />
-                        {{ readings.title }}
-                    </span>
-                    <span v-if="readings.periodInfo" class="day-tag">{{ readings.periodInfo }}</span>
+                <div v-if="fast || !isToday" class="day-tags">
                     <router-link v-if="fast" :to="{ name: 'feasts', params: { lang: readings.languageCode } }"
                         class="day-tag day-tag--fast">
                         {{ fast.name }}
                         <span class="day-tag-detail">· {{ $t('readings.dayOfFast', { n: fast.day, total: fast.days }) }}</span>
                     </router-link>
+                    <button v-if="!isToday" type="button" class="day-tag day-tag--today" @click="goToToday">
+                        <v-icon icon="mdi-calendar-today" size="16" />
+                        {{ $t('readings.today') }}
+                    </button>
                 </div>
             </Transition>
         </ClientOnly>
-
-        <v-locale-provider :rtl="false" class="date-control-wrap">
-            <div class="date-control">
-                <v-btn icon="mdi-chevron-left" @click="setDate(-1)" variant="text"
-                    :aria-label="$t('aria.prevDay')" />
-                <v-btn variant="text" class="date-control-cal" prepend-icon="mdi-calendar-month-outline"
-                    @click="menu.dateDialog = true" :aria-label="$t('aria.openDatePicker')">
-                    {{ $t('date') }}
-                </v-btn>
-                <v-btn icon="mdi-chevron-right" @click="setDate(1)" variant="text"
-                    :aria-label="$t('aria.nextDay')" />
-                <DatePickerDialog v-model="menu.dateDialog" />
-            </div>
-            <ClientOnly>
-                <Transition name="fade">
-                    <v-btn v-if="!isToday" variant="tonal" color="primary" class="date-today" rounded="pill"
-                        prepend-icon="mdi-calendar-today" @click="goToToday">
-                        {{ $t('readings.today') }}
-                    </v-btn>
-                </Transition>
-            </ClientOnly>
-        </v-locale-provider>
-    </header>
+    </div>
     <ReadingSections />
 
     <!-- The service failed: the red bar. The device is offline: a quiet pill,
@@ -139,47 +143,72 @@ function setDate(inc: number) {
 </template>
 
 <style>
-/* The day, as the head of the page: the cross, the date, the Coptic date
-   and what sets the day apart, then the controls to move through the days.
-   One centered column on every screen, so SSR and the client agree. */
-.day-hero {
+/* Phones and tablets: the buttons sit under the date. Pure CSS, so SSR and
+   the client agree. */
+.g-date {
+    width: 100%;
+}
+
+/* One quiet pill grouping prev / calendar / next, matching the app's
+   segmented controls; the calendar gets a slightly deeper neutral wash
+   to read as the main action without shouting */
+.date-control {
     display: flex;
-    flex-direction: column;
     align-items: center;
-    text-align: center;
-    max-width: 760px;
-    margin: 0 auto;
-    padding: 28px 16px 8px;
+    width: fit-content;
+    margin-left: auto;
+    margin-right: auto;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 999px;
+    background-color: rgba(var(--v-theme-on-surface), 0.03);
+    border: 1px solid rgba(var(--v-theme-on-surface), 0.05);
 }
 
-.day-hero .day-hero-cross {
-    width: 84px;
-    height: 84px;
-    margin-bottom: 14px;
+.date-control-cal {
+    background-color: rgba(var(--v-theme-on-surface), 0.04);
 }
 
-.day-hero-date {
-    font-family: 'Suez one';
-    font-size: clamp(1.75rem, 1.2rem + 2.4vw, 2.5rem);
-    line-height: 1.15;
-    letter-spacing: -0.01em;
-    text-wrap: balance;
+.v-theme--dark .date-control-cal {
+    background-color: rgba(var(--v-theme-on-surface), 0.06);
 }
 
-.day-hero-coptic {
-    margin-top: 4px;
-    font-size: 1.05rem;
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    color: rgba(var(--v-theme-on-surface), 0.62);
+/* Wider screens: the buttons sit beside the date, in the flow, so a long
+   date ("Wednesday, September 30") can never cover them. The two side
+   columns stay equal while there is room, which keeps the date centered
+   over the Coptic date. */
+@media (min-width: 960px) {
+    .g-date {
+        display: grid;
+        grid-template-columns: 1fr auto 1fr;
+        column-gap: 20px;
+        align-items: center;
+    }
+
+    .g-date-text {
+        grid-column: 2;
+    }
+
+    .date-control-wrap {
+        grid-column: 3;
+        justify-self: start;
+    }
+
+    .date-control {
+        margin: 0;
+    }
 }
 
-.day-hero-tags {
+/* Small tags under the dates: the body face at its own size, not the
+   2em Suez One of the dates around them */
+.day-tags {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
     gap: 8px;
-    margin-top: 14px;
+    margin-top: 10px;
+    font-family: "Atkinson Hyperlegible Next", "ScheherazadeNew", sans-serif;
+    font-size: 0.875rem;
 }
 
 .day-tag {
@@ -188,22 +217,14 @@ function setDate(inc: number) {
     gap: 6px;
     padding: 5px 12px;
     border-radius: 999px;
-    font-size: 0.875rem;
     font-weight: 600;
     line-height: 1.3;
-    color: rgba(var(--v-theme-on-surface), 0.78);
-    background-color: rgba(var(--v-theme-on-surface), 0.06);
-}
-
-.day-tag--feast {
-    color: var(--feast-lord);
-    background-color: color-mix(in srgb, var(--feast-lord) 12%, transparent);
+    transition: background-color 0.15s;
 }
 
 .day-tag--fast {
     color: var(--fast-accent);
     background-color: var(--fast-accent-soft);
-    transition: background-color 0.15s;
 }
 
 .day-tag--fast:hover {
@@ -215,56 +236,18 @@ function setDate(inc: number) {
     opacity: 0.85;
 }
 
-.date-control-wrap {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    margin-top: 18px;
+.day-tag--today {
+    color: #7a4f00;
+    background-color: rgba(var(--v-theme-primary), 0.3);
 }
 
-/* One quiet pill grouping prev / calendar / next, matching the app's
-   segmented controls; the calendar is the main action, so it carries a
-   label and a slightly deeper wash */
-.date-control {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    padding: 4px;
-    border-radius: 999px;
-    background-color: rgba(var(--v-theme-on-surface), 0.035);
-    border: 1px solid rgba(var(--v-theme-on-surface), 0.07);
+.v-theme--dark .day-tag--today {
+    color: rgb(var(--v-theme-primary));
+    background-color: rgba(var(--v-theme-primary), 0.16);
 }
 
-.date-control .v-btn {
-    border-radius: 999px;
-}
-
-.date-control .v-btn--icon {
-    width: 44px;
-    height: 44px;
-}
-
-.date-control-cal.v-btn {
-    height: 44px;
-    padding: 0 18px;
-    font-weight: 600;
-    background-color: rgba(var(--v-theme-on-surface), 0.05);
-}
-
-.v-theme--dark .date-control-cal.v-btn {
-    background-color: rgba(var(--v-theme-on-surface), 0.08);
-}
-
-.date-today.v-btn {
-    height: 44px;
-    font-weight: 600;
-}
-
-/* The amber on the light page is too pale for text: a darker amber, same hue */
-.v-theme--light .date-today.v-btn {
-    color: #8a5a00 !important;
+.day-tag--today:hover {
+    background-color: rgba(var(--v-theme-primary), 0.45);
 }
 
 /* Inside the red bar the light theme gives this button a white label on
@@ -273,6 +256,12 @@ function setDate(inc: number) {
     color: #c62828;
 }
 
+.date {
+    font-size: 2em;
+    margin: 1em;
+    margin-bottom: 0.4em;
+    font-family: 'Suez one'
+}
 
 :root {
     font-synthesis: none;

@@ -46,7 +46,7 @@ export function formatRef(passages: Passage[] | undefined): string {
 /**
  * formatRef for the eye: ranges with an en dash ("John 16:20–33"). Not in a
  * right-to-left script: there the hyphen keeps "9:18-27" one number for the
- * bidi algorithm, where an en dash would split it and swap its two ends.
+ * bidi algorithm, as before.
  */
 export function displayRef(passages: Passage[] | undefined): string {
     const ref = formatRef(passages);

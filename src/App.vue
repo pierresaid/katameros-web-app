@@ -158,9 +158,6 @@ onMounted(() => {
   --fast-accent-soft: rgba(17, 128, 143, 0.16);
   --fast-accent-hover: rgba(17, 128, 143, 0.22);
   --fast-accent-border: rgba(17, 128, 143, 0.45);
-  /* The rubrics (introductions and conclusions of the readings), in the red
-     of the church books: 5.6:1 on white */
-  --rubric: #c0362c;
 }
 
 .v-theme--dark {
@@ -173,7 +170,6 @@ onMounted(() => {
   --fast-accent-soft: rgba(63, 176, 191, 0.22);
   --fast-accent-hover: rgba(63, 176, 191, 0.30);
   --fast-accent-border: rgba(63, 176, 191, 0.55);
-  --rubric: #ff7a6e;
 }
 
 @font-face {
@@ -319,7 +315,7 @@ html,
 .v-locale--is-rtl .section-title,
 .v-locale--is-rtl .introduction,
 .v-locale--is-rtl .subSection-title,
-.v-locale--is-rtl .section-contents-item,
+.v-locale--is-rtl .sub-section-link,
 .v-locale--is-rtl .reading-conclusion {
   font-family: "ScheherazadeNew", "Raleway" !important;
 }
@@ -351,24 +347,6 @@ html,
 
 .v-expansion-panel-text__wrapper {
   padding: 8px 18px 16px !important;
-}
-
-/* The open service reads as a page: a little more margin on wider screens */
-@media (min-width: 600px) {
-  .reading-panels .v-expansion-panel-text__wrapper {
-    padding: 8px 32px 20px !important;
-  }
-}
-
-.v-locale--is-rtl .subSection-ornament {
-  --ornament-fade: left;
-}
-
-/* Buttons in sentence case, as the rest of the text: Material's capitals
-   and wide tracking read as shouting next to the readings */
-.v-btn.v-btn {
-  text-transform: none;
-  letter-spacing: 0.005em;
 }
 
 

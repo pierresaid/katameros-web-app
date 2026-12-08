@@ -94,6 +94,10 @@ function collapseAll() {
 .current-reading-btn {
     width: auto;
     transition: all 0.3s ease-out;
+    /* The service's name as it is written, not in capitals */
+    text-transform: none;
+    letter-spacing: 0.01em;
+    font-weight: 600;
 }
 
 .v-list.current-reading-list {
