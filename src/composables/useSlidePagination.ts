@@ -50,6 +50,9 @@ const MIN_SCALE = 0.3;
 // upright are narrow already
 const MAX_SCALE = 2;
 const MIN_LINE = 8;
+// From one reading to the next, the text grows or shrinks this much at most:
+// a short reading between long ones would otherwise be twice their size
+const MAX_STEP = 1.25;
 // With two languages, the first column's share of the width stays within these
 const MIN_SPLIT = 0.36;
 const MAX_SPLIT = 0.64;
@@ -325,9 +328,9 @@ function storySplit(story: HTMLElement, cols: HTMLElement[], html: string[], wid
 /**
  * Whole verses, as many as fit, at the largest size (up to mostScale) that
  * needs no more slides than the screen's own size does: the text grows to
- * fill its slides.
+ * fill its slides. `size`: at that size instead, known to need no more.
  */
-function cutVerses(unit: VerseUnit, langs: SlideLangs, root: HTMLElement, height: number): Cut[] {
+function cutVerses(unit: VerseUnit, langs: SlideLangs, root: HTMLElement, height: number, size?: number): Cut[] {
     const { slide, head, body, two } = skeleton(unit, langs);
     const rows = div('ss-rows');
     for (const row of unit.rows) {
@@ -370,12 +373,16 @@ function cutVerses(unit: VerseUnit, langs: SlideLangs, root: HTMLElement, height
     let scale = 1;
     let at = base;
     if (!overflows(fewest, base.heights, room)) {
-        const measureAt = scaledLayout(body, rowEls[0] ?? rows);
-        const most = mostScale(body, rowEls[0] ?? rows, width, two ? split : null);
-        scale = largestScale(most, s => fits(measureAt(s, () => {
-            const m = measured();
-            return { heights: m.heights.map(h => h * s), gap: m.gap * s };
-        })));
+        if (size !== undefined)
+            scale = size;
+        else {
+            const measureAt = scaledLayout(body, rowEls[0] ?? rows);
+            const most = mostScale(body, rowEls[0] ?? rows, width, two ? split : null);
+            scale = largestScale(most, s => fits(measureAt(s, () => {
+                const m = measured();
+                return { heights: m.heights.map(h => h * s), gap: m.gap * s };
+            })));
+        }
         // Then at that size for real, a little smaller if it wraps more than guessed
         for (let tries = 0; scale > 1; tries++) {
             setScale(slide, scale);
@@ -402,12 +409,12 @@ function cutVerses(unit: VerseUnit, langs: SlideLangs, root: HTMLElement, height
 
 /**
  * A synaxarium story, at the largest size (up to mostScale) that needs no more
- * slides than the screen's own size does. In two columns it can't be matched
- * sentence by sentence: each slide ends where the column that fits less text
- * ends, and the other column stops at the same share of its story, so the two
- * stay level.
+ * slides than the screen's own size does, or at `size`, known to need no more.
+ * In two columns it can't be matched sentence by sentence: each slide ends
+ * where the column that fits less text ends, and the other column stops at
+ * the same share of its story, so the two stay level.
  */
-function cutStory(unit: StoryUnit, langs: SlideLangs, root: HTMLElement, height: number): Cut[] {
+function cutStory(unit: StoryUnit, langs: SlideLangs, root: HTMLElement, height: number, size?: number): Cut[] {
     const { slide, head, body, two } = skeleton(unit, langs);
     const story = div('ss-story');
     const cols = [div('ss-col', langs.primary)];
@@ -442,7 +449,7 @@ function cutStory(unit: StoryUnit, langs: SlideLangs, root: HTMLElement, height:
 
     // At the size set on the slide (setSize forgets what was measured at another)
     let measured = new Map<string, number>();
-    let size = 1;
+    let measuredAt = 1;
     const measure = (col: number, a: number, b: number) => {
         if (a >= b)
             return 0;
@@ -456,11 +463,11 @@ function cutStory(unit: StoryUnit, langs: SlideLangs, root: HTMLElement, height:
         return value;
     };
     const setSize = (scale: number) => {
-        if (scale === size)
+        if (scale === measuredAt)
             return;
         setScale(slide, scale);
         measured = new Map();
-        size = scale;
+        measuredAt = scale;
     };
 
     // The piece after which a column holds about `capacity` of text, from its
@@ -578,16 +585,19 @@ function cutStory(unit: StoryUnit, langs: SlideLangs, root: HTMLElement, height:
         // Guessed from the whole story's height (on narrowed copies) and what
         // each slide break costs: the line it ends on is seldom full, and half
         // a sentence on average doesn't fit at the bottom
-        const line = lineHeight();
-        const piece = Math.max(...columns.map((pieces, col) => measure(col, 0, pieces.length) / Math.max(1, pieces.length)));
-        cols.forEach((col, i) => { col.innerHTML = wholeHtml[i]!; });
-        let rooms = 0;
-        for (let k = 0; k < count; k++)
-            rooms += room(k);
-        const measureAt = scaledLayout(body, story);
-        const most = mostScale(body, story, width, two ? split : null);
-        const guess = largestScale(most, s => measureAt(s, () => Math.max(...cols.map(heightOf)) * s)
-            + (count - 1) * (line + piece / 2) * s <= rooms);
+        const guessed = () => {
+            const line = lineHeight();
+            const piece = Math.max(...columns.map((pieces, col) => measure(col, 0, pieces.length) / Math.max(1, pieces.length)));
+            cols.forEach((col, i) => { col.innerHTML = wholeHtml[i]!; });
+            let rooms = 0;
+            for (let k = 0; k < count; k++)
+                rooms += room(k);
+            const measureAt = scaledLayout(body, story);
+            const most = mostScale(body, story, width, two ? split : null);
+            return largestScale(most, s => measureAt(s, () => Math.max(...cols.map(heightOf)) * s)
+                + (count - 1) * (line + piece / 2) * s <= rooms);
+        };
+        const guess = size ?? guessed();
         // Then cut for real, a little smaller if that's too much (each try
         // cuts the whole story at a new size)
         if (guess > 1)
@@ -617,11 +627,26 @@ function cutStory(unit: StoryUnit, langs: SlideLangs, root: HTMLElement, height:
 }
 
 /**
+ * The sizes the readings keep: each one's own (the largest that fills its
+ * slides), but no more than MAX_STEP times the size of the reading before and
+ * after it. Only made smaller: a larger size would need more slides.
+ */
+function steadySizes(sizes: number[]): number[] {
+    const steady = [...sizes];
+    for (let i = 1; i < steady.length; i++)
+        steady[i] = Math.min(steady[i]!, steady[i - 1]! * MAX_STEP);
+    for (let i = steady.length - 2; i >= 0; i--)
+        steady[i] = Math.min(steady[i]!, steady[i + 1]! * MAX_STEP);
+    return steady.map(size => Math.floor(size * 1000) / 1000);
+}
+
+/**
  * Cuts the readings into slides that fit the screen: whole verses (or whole
  * sentences of a story) as many as fit, measured on hidden copies of the
  * slides at the real size, each reading at the size that fills its slides
- * best. Cuts again when the screen size, the text size, the languages or the
- * fonts change.
+ * best, as long as it stays close to the size of the readings around it.
+ * Cuts again when the screen size, the text size, the languages or the fonts
+ * change.
  */
 export function useSlidePagination(options: {
     units: Ref<SlideUnit[]>,
@@ -668,14 +693,22 @@ export function useSlidePagination(options: {
             return;
         }
         const langs = options.langs.value;
+        const cutUnit = (unit: SlideUnit, size?: number) => unit.kind === 'verses'
+            ? cutVerses(unit, langs, root, height, size)
+            : cutStory(unit, langs, root, height, size);
+        const cuts = units.map(unit => cutUnit(unit));
+        // Then smaller where a reading grew much more than the one before or
+        // after it (within 2% it is kept: cutting it again takes time)
+        const sizes = cuts.map(unitCuts => Math.max(1, ...unitCuts.map(c => c.scale)));
+        steadySizes(sizes).forEach((size, i) => {
+            if (size < sizes[i]! * 0.98)
+                cuts[i] = cutUnit(units[i]!, size);
+        });
         const slides: Slide[] = [];
         const starts: number[] = [];
-        units.forEach((unit, idx) => {
+        cuts.forEach((unitCuts, idx) => {
             starts.push(slides.length);
-            const cuts = unit.kind === 'verses'
-                ? cutVerses(unit, langs, root, height)
-                : cutStory(unit, langs, root, height);
-            for (const c of cuts)
+            for (const c of unitCuts)
                 slides.push({ unit: idx, ...c });
         });
         root.replaceChildren();
