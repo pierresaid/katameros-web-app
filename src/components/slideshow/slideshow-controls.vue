@@ -151,13 +151,19 @@ function onBandDown() {
 </template>
 
 <style scoped>
-/* A strip kept free under the slides: the controls never cover a verse */
+/* Over the slideshow's bottom margin (--ss-pad-y, set in slideshow.vue), rather
+   than a strip of its own: a projector's margin holds it whole, while on a
+   phone it covers the last line only while shown */
 .ss-band {
-    flex: none;
+    position: absolute;
+    bottom: env(safe-area-inset-bottom);
+    left: max(env(safe-area-inset-left), var(--ss-pad-x));
+    right: max(env(safe-area-inset-right), var(--ss-pad-x));
     height: 44px;
     display: flex;
     align-items: center;
     font-size: 14px;
+    background: linear-gradient(to top, rgb(var(--v-theme-background)) 70%, rgba(var(--v-theme-background), 0));
     transition: opacity 0.35s ease;
 }
 

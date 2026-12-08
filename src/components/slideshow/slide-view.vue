@@ -19,17 +19,21 @@ const story = computed(() => props.unit.kind !== 'story' ? null : {
     primary: storyHtml(props.unit.pieces, props.slide.from, props.slide.to),
     secondary: props.unit.secondPieces ? storyHtml(props.unit.secondPieces, props.slide.secondFrom, props.slide.secondTo) : '',
 });
-const bodyStyle = computed(() => props.slide.scale < 1 ? { '--ss-fit': String(props.slide.scale) } : undefined);
+// The text's size (the heading keeps the screen's) and the first column's share of the width
+const slideStyle = computed(() => ({
+    '--ss-fit': props.slide.scale !== 1 ? String(props.slide.scale) : undefined,
+    '--ss-split': second.value ? String(props.slide.split) : undefined,
+}));
 </script>
 
 <template>
-    <div class="ss-slide" :class="{ 'ss-slide--single': !second, 'ss-slide--cont': !first }">
+    <div class="ss-slide" :class="{ 'ss-slide--single': !second, 'ss-slide--cont': !first }" :style="slideStyle">
         <div class="ss-head">
             <div class="ss-head-cell" :lang="langs.primary.code" :dir="langs.primary.dir" v-html="headHtml(unit.head)" />
             <div v-if="second && unit.secondHead" class="ss-head-cell" :lang="second.code" :dir="second.dir"
                 v-html="headHtml(unit.secondHead)" />
         </div>
-        <div class="ss-body" :style="bodyStyle">
+        <div class="ss-body">
             <div v-if="unit.kind === 'verses'" class="ss-rows">
                 <div v-for="row in rows" :key="row.key" class="ss-row">
                     <div class="ss-cell" :lang="langs.primary.code" :dir="langs.primary.dir" v-html="row.primary" />

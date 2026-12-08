@@ -17,7 +17,7 @@ export interface VerseRow {
     secondary: string;
 }
 
-/** A sentence of a synaxarium story: the smallest bit a slide can end on. */
+/** A sentence of a synaxarium story, or a part of a long one: the smallest bit a slide can end on. */
 export interface StoryPiece {
     /** The paragraph it belongs to */
     para: number;
@@ -221,10 +221,10 @@ function holdsBlocks(node: Node): boolean {
 }
 
 /**
- * A synaxarium story cut into sentences, in their paragraphs. The two columns
- * of a story can't be matched paragraph by paragraph (the translations don't
- * split them the same way), so slides end between sentences and each column
- * stops at the same share of its story.
+ * A synaxarium story cut into sentences (a long one in parts, splitClauses),
+ * in their paragraphs. The two columns of a story can't be matched paragraph
+ * by paragraph (the translations don't split them the same way), so slides
+ * end between sentences and each column stops at the same share of its story.
  */
 export function splitStory(html: string): StoryPiece[] {
     if (typeof document === 'undefined')
@@ -278,7 +278,7 @@ export function splitStory(html: string): StoryPiece[] {
         };
         for (const node of nodes) {
             if (node.nodeType === Node.TEXT_NODE) {
-                splitSentences(node.textContent ?? '').forEach((sentence, i) => {
+                splitSentences(node.textContent ?? '').flatMap(splitClauses).forEach((sentence, i) => {
                     if (i > 0)
                         push();
                     html += escapeHtml(sentence);
@@ -318,6 +318,34 @@ export function splitSentences(text: string): string[] {
     }
     sentences.push(text.slice(start));
     return sentences;
+}
+
+// A comma, a semicolon or a colon (Arabic ، and ؛ too), then a space
+const CLAUSE_END = /[,;:،؛]\s+/g;
+// In characters: a sentence longer than this may also end a slide after a comma,
+// in parts no shorter than CLAUSE_MIN
+const LONG_SENTENCE = 120;
+const CLAUSE_MIN = 40;
+
+/**
+ * A long sentence in parts, at its commas and semicolons: whole sentences of
+ * three or four lines (Arabic stories have few full stops) left a quarter of
+ * a slide empty when the next one didn't fit.
+ */
+export function splitClauses(sentence: string): string[] {
+    if (sentence.length <= LONG_SENTENCE)
+        return [sentence];
+    const parts: string[] = [];
+    let start = 0;
+    for (const match of sentence.matchAll(CLAUSE_END)) {
+        const end = (match.index ?? 0) + match[0].length;
+        if (end - start < CLAUSE_MIN || sentence.length - end < CLAUSE_MIN)
+            continue;
+        parts.push(sentence.slice(start, end));
+        start = end;
+    }
+    parts.push(sentence.slice(start));
+    return parts;
 }
 
 function endsSentence(word: string): boolean {

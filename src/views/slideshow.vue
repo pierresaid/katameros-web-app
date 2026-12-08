@@ -598,16 +598,19 @@ onBeforeUnmount(() => {
        --ss-vh/--ss-vw: the copy on the main screen takes the second screen's units */
     --ss-font: calc(clamp(15px, min(3.3 * var(--ss-vh, 1vh), 2.15 * var(--ss-vw, 1vw)), 80px) * var(--ss-zoom, 1));
     --ss-gap: calc(var(--ss-font) * 1.4);
+    /* The margins, also where the controls' strip goes (slideshow-controls.vue) */
+    --ss-pad-y: clamp(10px, 3.5 * var(--ss-vh, 1vh), 44px);
+    --ss-pad-x: clamp(14px, 4 * var(--ss-vw, 1vw), 80px);
     position: fixed;
     inset: 0;
     z-index: 1010;
     display: flex;
     flex-direction: column;
     padding:
-        max(env(safe-area-inset-top), clamp(10px, 3.5 * var(--ss-vh, 1vh), 44px))
-        max(env(safe-area-inset-right), clamp(14px, 4 * var(--ss-vw, 1vw), 80px))
-        env(safe-area-inset-bottom)
-        max(env(safe-area-inset-left), clamp(14px, 4 * var(--ss-vw, 1vw), 80px));
+        max(env(safe-area-inset-top), var(--ss-pad-y))
+        max(env(safe-area-inset-right), var(--ss-pad-x))
+        max(env(safe-area-inset-bottom), var(--ss-pad-y))
+        max(env(safe-area-inset-left), var(--ss-pad-x));
     background: rgb(var(--v-theme-background));
     color: rgb(var(--v-theme-on-background));
     font-size: var(--ss-font);
@@ -663,11 +666,13 @@ onBeforeUnmount(() => {
     flex-direction: column;
 }
 
+/* Two languages: the first column's share of the width (--ss-split) follows the
+   text each one holds, so that the longer translation gets the room */
 .ss-head,
 .ss-row,
 .ss-story {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, calc((100% - var(--ss-gap)) * var(--ss-split, 0.5))) minmax(0, 1fr);
     column-gap: var(--ss-gap);
 }
 
@@ -681,11 +686,21 @@ onBeforeUnmount(() => {
     grid-template-columns: minmax(0, 1fr);
 }
 
+/* One column fills the width; only a very wide screen (21:9) keeps the lines
+   from running too long */
 .ss-slide--single .ss-head,
 .ss-slide--single .ss-body {
     width: 100%;
-    max-width: 36em;
     margin-inline: auto;
+}
+
+.ss-slide--single .ss-body {
+    max-width: 52em;
+}
+
+/* The heading's text doesn't grow with the reading's (--ss-fit): the same width */
+.ss-slide--single .ss-head {
+    max-width: calc(52em * var(--ss-fit, 1));
 }
 
 .ss-head {
@@ -714,11 +729,27 @@ onBeforeUnmount(() => {
     line-height: 1.25;
 }
 
-/* The heading stands out on a reading's first slide only */
+/* The heading stands out on a reading's first slide only: on the next ones, its
+   reference on one faded line leaves the room to the text */
 .ss-slide--cont .ss-head {
+    padding-bottom: 0.35em;
     opacity: 0.45;
 }
 
+.ss-slide--cont .ss-label {
+    display: none;
+}
+
+.ss-slide--cont .ss-main {
+    margin-top: 0;
+    font-size: 0.5em;
+    line-height: 1.5;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Grows (--ss-fit, set on the slide) to fill the reading's slides */
 .ss-body {
     flex: 1;
     min-height: 0;
