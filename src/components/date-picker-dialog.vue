@@ -383,13 +383,16 @@ function onSave() {
     display: none;
 }
 
+/* The chosen day: dark text on the amber (white on it read at 1.6:1) */
 .dp__theme_light {
     --dp-primary-color: var(--primary-color);
+    --dp-primary-text-color: #3a2a00;
     --dp-marker-color: var(--feast-accent);
 }
 
 .dp__theme_dark {
     --dp-primary-color: var(--primary-color);
+    --dp-primary-text-color: #3a2a00;
     --dp-marker-color: var(--feast-accent);
 }
 
