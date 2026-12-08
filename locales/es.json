@@ -1,10 +1,4 @@
 {
-    "readings": {
-        "today": "Hoy",
-        "dayOfFast": "día {n} de {total}",
-        "next": "Siguiente: {section}",
-        "backToTop": "Volver arriba"
-    },
     "home": "Inicio",
     "theme": "Tema",
     "spacing": "Espaciado",

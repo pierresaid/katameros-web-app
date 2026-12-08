@@ -9,7 +9,6 @@ import { useReadings } from '@/store/readings';
 import { getCopticMonth } from '@/helpers/copticMonth';
 import { useMenu } from '@/store/menu';
 import { useSeo } from '@/composables/useSeo';
-import { useFeasts } from '@/store/feasts';
 
 useSeo({ brandOnly: true });
 
@@ -28,40 +27,6 @@ let copticDate = computed(() => {
         })
         .split("/");
     return `${Number(day)} ${getCopticMonth(Number(month))}`;
-});
-
-const DAY_MS = 86400000;
-function startOfDay(d: Date) {
-    return new Date(d.getFullYear(), d.getMonth(), d.getDate());
-}
-
-// The build and the browser each start on their own today: equal while the
-// page is adopted, so the button is drawn the same on both sides
-const isToday = computed(() => +startOfDay(readings.date) === +startOfDay(new Date()));
-
-function goToToday() {
-    readings.date = startOfDay(new Date());
-    readings.getReadings();
-}
-
-// The fast the day falls in, and which of its days it is. The calendar dialog
-// already loads this year's fasts and last year's (the Nativity fast starts in
-// November): nothing is asked for here.
-const feasts = useFeasts();
-const fast = computed(() => {
-    const day = startOfDay(readings.date);
-    const year = day.getFullYear();
-    for (const period of [...feasts.fastsForYear(year), ...feasts.fastsForYear(year - 1)]) {
-        const start = startOfDay(new Date(period.start));
-        const end = startOfDay(new Date(period.end));
-        if (period.name && start <= day && day <= end)
-            return {
-                name: period.name,
-                day: Math.round((+day - +start) / DAY_MS) + 1,
-                days: Math.round((+end - +start) / DAY_MS) + 1,
-            };
-    }
-    return null;
 });
 
 function setDate(inc: number) {
@@ -109,23 +74,6 @@ function setDate(inc: number) {
                 {{ readings.title }}
             </div>
         </Transition>
-        <!-- The fast the day falls in, and the way back to today from another day.
-             Both depend on the visitor's day: drawn once the page is in place. -->
-        <ClientOnly>
-            <Transition name="fade">
-                <div v-if="fast || !isToday" class="day-tags">
-                    <router-link v-if="fast" :to="{ name: 'feasts', params: { lang: readings.languageCode } }"
-                        class="day-tag day-tag--fast">
-                        {{ fast.name }}
-                        <span class="day-tag-detail">· {{ $t('readings.dayOfFast', { n: fast.day, total: fast.days }) }}</span>
-                    </router-link>
-                    <button v-if="!isToday" type="button" class="day-tag day-tag--today" @click="goToToday">
-                        <v-icon icon="mdi-calendar-today" size="16" />
-                        {{ $t('readings.today') }}
-                    </button>
-                </div>
-            </Transition>
-        </ClientOnly>
     </div>
     <ReadingSections />
 
@@ -197,57 +145,6 @@ function setDate(inc: number) {
     .date-control {
         margin: 0;
     }
-}
-
-/* Small tags under the dates: the body face at its own size, not the
-   2em Suez One of the dates around them */
-.day-tags {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 8px;
-    margin-top: 10px;
-    font-family: "Atkinson Hyperlegible Next", "ScheherazadeNew", sans-serif;
-    font-size: 0.875rem;
-}
-
-.day-tag {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 12px;
-    border-radius: 999px;
-    font-weight: 600;
-    line-height: 1.3;
-    transition: background-color 0.15s;
-}
-
-.day-tag--fast {
-    color: var(--fast-accent);
-    background-color: var(--fast-accent-soft);
-}
-
-.day-tag--fast:hover {
-    background-color: var(--fast-accent-hover);
-}
-
-.day-tag-detail {
-    font-weight: 500;
-    opacity: 0.85;
-}
-
-.day-tag--today {
-    color: #7a4f00;
-    background-color: rgba(var(--v-theme-primary), 0.3);
-}
-
-.v-theme--dark .day-tag--today {
-    color: rgb(var(--v-theme-primary));
-    background-color: rgba(var(--v-theme-primary), 0.16);
-}
-
-.day-tag--today:hover {
-    background-color: rgba(var(--v-theme-primary), 0.45);
 }
 
 /* Inside the red bar the light theme gives this button a white label on

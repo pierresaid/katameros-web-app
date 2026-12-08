@@ -1,10 +1,4 @@
 {
-    "readings": {
-        "today": "Vandaag",
-        "dayOfFast": "dag {n} van {total}",
-        "next": "Volgende: {section}",
-        "backToTop": "Naar boven"
-    },
     "home": "Home",
     "theme": "Thema",
     "spacing": "Afstand",
