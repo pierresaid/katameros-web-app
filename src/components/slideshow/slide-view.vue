@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { headHtml, storyHtml, type SlideUnit } from '@/helpers/slideshow';
+import { headHtml, rowClass, storyHtml, type SlideUnit } from '@/helpers/slideshow';
 import { twoColumns, type Slide, type SlideLangs } from '@/composables/useSlidePagination';
 
 // The slides are cut by measuring copies of them: keep these elements and
@@ -35,7 +35,7 @@ const slideStyle = computed(() => ({
         </div>
         <div class="ss-body">
             <div v-if="unit.kind === 'verses'" class="ss-rows">
-                <div v-for="row in rows" :key="row.key" class="ss-row">
+                <div v-for="row in rows" :key="row.key" :class="rowClass(row)">
                     <div class="ss-cell" :lang="langs.primary.code" :dir="langs.primary.dir" v-html="row.primary" />
                     <div v-if="second" class="ss-cell" :lang="second.code" :dir="second.dir" v-html="row.secondary" />
                 </div>

@@ -793,6 +793,25 @@ onBeforeUnmount(() => {
     margin-bottom: 0;
 }
 
+/* What is said around a reading, in red as on the reading page: introductions
+   above it, the conclusion below, at the end of the line */
+.ss-said {
+    color: #d04444;
+}
+
+.v-theme--dark .ss-said {
+    color: #ff5353;
+}
+
+.ss-said--end {
+    text-align: end;
+}
+
+/* An introduction's lines, when the two languages split it differently */
+.ss-row.ss-said .ss-cell > div + div {
+    margin-top: 0.3em;
+}
+
 /* Arabic: its own face, a little larger, room for the vowel marks */
 .ss-head-cell[lang="ar"],
 .ss-cell[lang="ar"],

@@ -1,5 +1,5 @@
 import { onBeforeUnmount, onMounted, shallowRef, watch, type Ref } from 'vue';
-import { headHtml, storyHtml, type SlideUnit, type StoryUnit, type VerseUnit } from '../helpers/slideshow';
+import { headHtml, rowClass, storyHtml, type SlideUnit, type StoryUnit, type VerseUnit } from '../helpers/slideshow';
 
 export interface LangAttrs {
     code: string;
@@ -334,7 +334,7 @@ function cutVerses(unit: VerseUnit, langs: SlideLangs, root: HTMLElement, height
     const { slide, head, body, two } = skeleton(unit, langs);
     const rows = div('ss-rows');
     for (const row of unit.rows) {
-        const rowEl = div('ss-row');
+        const rowEl = div(rowClass(row));
         rowEl.append(div('ss-cell', langs.primary, row.primary));
         if (two)
             rowEl.append(div('ss-cell', langs.secondary, row.secondary));

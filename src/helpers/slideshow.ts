@@ -7,14 +7,22 @@ export interface SlideHead {
     main: string;
 }
 
+/**
+ * What is said around a reading, in red as on the reading page: an
+ * introduction before it (its subsection's, then its own), a conclusion after.
+ */
+export type SaidKind = 'intro' | 'end';
+
 /** A verse in both languages: the two cells start at the same height. */
 export interface VerseRow {
-    /** Passage and verse number: the same in every language and Bible */
+    /** Passage and verse number (s, r or e and the line for what is said around them): the same in every language and Bible */
     key: string;
     /** HTML: the verse number and its text */
     primary: string;
     /** Empty when the second language has no such verse */
     secondary: string;
+    /** An introduction or a conclusion's line rather than a verse */
+    said?: SaidKind;
 }
 
 /** A sentence of a synaxarium story, or a part of a long one: the smallest bit a slide can end on. */
@@ -24,6 +32,8 @@ export interface StoryPiece {
     html: string;
     /** Its length in characters: what keeps the two languages level */
     weight: number;
+    /** Part of an introduction or a conclusion rather than of the story */
+    said?: SaidKind;
 }
 
 interface UnitBase {
@@ -64,13 +74,17 @@ export interface NavGroup {
 }
 
 /**
- * The day's readings as the slideshow shows them: only their text. The
- * introductions and conclusions said around each reading are left out.
+ * The day's readings as the slideshow shows them: their text, with what is
+ * said around each one, as on the reading page. A subsection's introduction
+ * opens its first reading's slides, then comes the reading's own; its
+ * conclusion closes them.
  */
 export function buildSlideUnits(sections: Section[] | null, secondSections: Section[] | null): SlideUnit[] {
     const units: SlideUnit[] = [];
     sections?.forEach((section, sectionIdx) => {
         section.subSections.forEach((subSection, subIdx) => {
+            // Shown with the subsection's first reading that has a slide
+            let subIntroShown = false;
             subSection.readings.forEach((reading, readingIdx) => {
                 const second = pairSecond(section, subSection, readingIdx, secondSections);
                 const label = joinLabel(section.title, subSection.title);
@@ -83,10 +97,13 @@ export function buildSlideUnits(sections: Section[] | null, secondSections: Sect
                     sectionId: section.id,
                     sectionTitle: section.title,
                 };
+                const subIntro = subIntroShown ? [] : lines(subSection.introduction);
+                const secondSubIntro = subIntroShown ? [] : lines(second.subSection?.introduction);
 
                 if (hasVerses(reading)) {
                     const ref = readingRef(reading);
                     const secondReading = hasVerses(second.reading) ? second.reading : undefined;
+                    const other = (value: string[]) => secondReading ? value : [];
                     units.push({
                         ...base,
                         kind: 'verses',
@@ -95,8 +112,14 @@ export function buildSlideUnits(sections: Section[] | null, secondSections: Sect
                         navSubtitle: named ? ref : '',
                         head: { label, main: ref },
                         secondHead: secondReading ? { label: secondLabel, main: readingRef(secondReading) } : null,
-                        rows: verseRows(reading, secondReading),
+                        rows: [
+                            ...saidRows('intro', 's', subIntro, other(secondSubIntro)),
+                            ...saidRows('intro', 'r', lines(reading.introduction), other(lines(secondReading?.introduction))),
+                            ...verseRows(reading, secondReading),
+                            ...saidRows('end', 'e', lines(reading.conclusion), other(lines(secondReading?.conclusion))),
+                        ],
                     });
+                    subIntroShown = true;
                 }
                 else if (reading.html) {
                     const title = plainText(reading.title);
@@ -109,14 +132,87 @@ export function buildSlideUnits(sections: Section[] | null, secondSections: Sect
                         navSubtitle: subSection.title ? title : '',
                         head: { label, main: title },
                         secondHead: secondReading ? { label: secondLabel, main: plainText(secondReading.title) } : null,
-                        pieces: splitStory(reading.html),
-                        secondPieces: secondReading ? splitStory(secondReading.html) : null,
+                        ...levelSaid(storyPieces(reading, subIntro), secondReading ? storyPieces(secondReading, secondSubIntro) : null),
                     });
+                    subIntroShown = true;
                 }
             });
         });
     });
     return units;
+}
+
+/** An introduction or a conclusion, line by line. */
+function lines(text: string | null | undefined): string[] {
+    return typeof text === 'string' ? text.split(/\r?\n/).map(line => line.trim()).filter(Boolean) : [];
+}
+
+/**
+ * An introduction or a conclusion as rows above or below the verses: a row
+ * per line when the two languages have as many (the same words, translated),
+ * otherwise all its lines in one row, so that the two start at the same height.
+ */
+function saidRows(said: SaidKind, prefix: string, primary: string[], secondary: string[]): VerseRow[] {
+    const linesHtml = (value: string[]) => value.map(line => `<div>${escapeHtml(line)}</div>`).join('');
+    const perLine = !primary.length || !secondary.length || primary.length === secondary.length;
+    const groups: [string[], string[]][] = perLine
+        ? Array.from({ length: Math.max(primary.length, secondary.length) }, (_, i) =>
+            [primary.slice(i, i + 1), secondary.slice(i, i + 1)])
+        : [[primary, secondary]];
+    return groups.map(([a, b], i) => ({ key: `${prefix}${i}`, primary: linesHtml(a), secondary: linesHtml(b), said }));
+}
+
+/** A story's pieces, after its subsection's introduction and its own, before its conclusion. */
+function storyPieces(reading: Reading, subIntro: string[]): StoryPiece[] {
+    const pieces: StoryPiece[] = [];
+    const add = (more: StoryPiece[]) => {
+        const para = pieces.length ? pieces[pieces.length - 1]!.para + 1 : 0;
+        pieces.push(...more.map(piece => ({ ...piece, para: piece.para + para })));
+    };
+    add(saidPieces('intro', [...subIntro, ...lines(reading.introduction)]));
+    add(splitStory(reading.html));
+    add(saidPieces('end', lines(reading.conclusion)));
+    return pieces;
+}
+
+/**
+ * Two columns of a story stop at the same share of their text: the
+ * introduction and the conclusion take the same share in both (their pieces
+ * weigh more or less), or a longer introduction in one language left that
+ * column behind, cut before its last words with the rest of the slide empty.
+ */
+function levelSaid(pieces: StoryPiece[], secondPieces: StoryPiece[] | null): { pieces: StoryPiece[], secondPieces: StoryPiece[] | null } {
+    if (!secondPieces)
+        return { pieces, secondPieces };
+    const columns = [pieces, secondPieces];
+    const weightOf = (col: StoryPiece[], said?: SaidKind) =>
+        col.reduce((sum, piece) => piece.said === said ? sum + piece.weight : sum, 0);
+    const totals = columns.map(col => col.reduce((sum, piece) => sum + piece.weight, 0));
+    // The share of each part, the mean of the two languages', when both have it
+    const shares = new Map<SaidKind, number>();
+    for (const said of ['intro', 'end'] as const) {
+        const own = columns.map((col, i) => weightOf(col, said) / (totals[i] || 1));
+        if (own.every(share => share > 0))
+            shares.set(said, (own[0]! + own[1]!) / 2);
+    }
+    // What keeps its weight: the story, and a part only one language has
+    const fixed = columns.map(col => col.reduce((sum, piece) => piece.said && shares.has(piece.said) ? sum : sum + piece.weight, 0));
+    if (!shares.size || fixed.some(weight => weight <= 0))
+        return { pieces, secondPieces };
+    const leveled = columns.map((col, i) => {
+        const total = fixed[i]! / (1 - [...shares.values()].reduce((a, b) => a + b, 0));
+        const factor = new Map([...shares].map(([said, share]) => [said, share * total / weightOf(col, said)]));
+        return col.map(piece => piece.said && factor.has(piece.said) ? { ...piece, weight: piece.weight * factor.get(piece.said)! } : piece);
+    });
+    return { pieces: leveled[0]!, secondPieces: leveled[1]! };
+}
+
+/** An introduction or a conclusion around a story: a paragraph per line, cut like the story. */
+function saidPieces(said: SaidKind, text: string[]): StoryPiece[] {
+    return text.flatMap((line, para) => splitSentences(line).flatMap(splitClauses)
+        .map(part => part.trim())
+        .filter(Boolean)
+        .map(part => ({ para, html: escapeHtml(part), weight: part.length, said })));
 }
 
 function joinLabel(...parts: (string | null | undefined)[]): string {
@@ -181,6 +277,11 @@ export function versesHtml(verses: Pick<Verse, 'number' | 'text'>[]): string {
         .join(' ');
 }
 
+/** A verse row's classes; an introduction or a conclusion is in red (slide-view.vue and its measured copies). */
+export function rowClass(row: VerseRow): string {
+    return row.said ? `ss-row ss-said ss-said--${row.said}` : 'ss-row';
+}
+
 export function headHtml(head: SlideHead): string {
     const main = head.main ? `<div class="ss-main">${escapeHtml(head.main)}</div>` : '';
     return `<div class="ss-label">${escapeHtml(head.label)}</div>${main}`;
@@ -197,7 +298,7 @@ export function storyHtml(pieces: StoryPiece[], from: number, to: number): strin
         if (piece.para !== para) {
             if (para !== -1)
                 html += '</p>';
-            html += '<p>';
+            html += piece.said ? `<p class="ss-said ss-said--${piece.said}">` : '<p>';
             para = piece.para;
         }
         else
