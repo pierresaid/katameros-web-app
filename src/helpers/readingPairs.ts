@@ -35,10 +35,25 @@ export function findSecondVerse(secondReading: Reading | undefined, passageIdx: 
 export function formatRef(passages: Passage[] | undefined): string {
     if (!passages)
         return '';
-    return passages
+    const ref = passages
         .map((passage, i) => {
             const book = i === 0 || passages[i - 1]?.bookId !== passage.bookId ? passage.bookTranslation ?? '' : '';
             return `${book} ${passage.ref ?? ''}`.trim();
         })
         .join(' & ');
+    return ARABIC_LETTER.test(ref) ? spaceArabicRef(ref) : ref;
+}
+
+const ARABIC_LETTER = /[\u0600-\u06FF]/;
+
+/**
+ * After an Arabic word the browser shows "لوقا 11:53-54" as "54-11:53": it keeps
+ * "11:53" (or "86:12,10") together, left to right, but lays out the numbers around
+ * the "-" from right to left, so the reference reads wrong in both directions.
+ * A space after the colon and the comma sets each number apart, and the whole
+ * reference then reads right to left, as Arabic Bibles print it: "لوقا 11: 53-54",
+ * "مزامير 4: 3، 6، 7" (with the Arabic comma, which faces the right way).
+ */
+function spaceArabicRef(ref: string): string {
+    return ref.replace(/:(?=\d)/g, ': ').replace(/,(?=\d)/g, '، ');
 }

@@ -105,6 +105,7 @@ DayReading → Sections[] → SubSections[] → Readings[] → Passages[] → Ve
 - **Language IDs:** Defined in `src/consts/languages.ts` (French=1, English=2, Arabic=3, etc.)
 - **RTL support:** Arabic has `rtl: true` flag
 - **Arabic font:** Arabic pages ask for `/fonts/ScheherazadeNew-Regular.ttf` from their head (a preload link, `useHead` in `App.vue`), so the text is there at the first paint instead of waiting for the stylesheet. Keep that address in step with the `@font-face` rule in `App.vue`.
+- **Arabic references:** `formatRef` (`src/helpers/readingPairs.ts`) puts a space after the colon, and an Arabic comma between verses, in a reference written after Arabic letters: "لوقا 11: 53-54", "مزامير 4: 3، 6، 7". Written "11:53-54", the browser kept "11:53" together but laid out the numbers around the dash right to left, and the reference showed as "54-11:53". With the spaces, the whole reference reads right to left, as Arabic Bibles print it. The reading page and the slideshow (headings, readings menu, position strip) all use `formatRef`. The About page's Arabic copy keeps its own typesetting (left-to-right isolates, `src/content/about/refs.ts`).
 
 ### Helpers
 
