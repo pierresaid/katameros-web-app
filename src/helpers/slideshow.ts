@@ -77,10 +77,11 @@ export interface NavGroup {
  * The day's readings as the slideshow shows them: their text, with what is
  * said around each one, as on the reading page. A subsection's introduction
  * opens its first reading's slides, then comes the reading's own; its
- * conclusion closes them.
+ * conclusion closes them. `showSaid` false: the readings' text alone.
  */
-export function buildSlideUnits(sections: Section[] | null, secondSections: Section[] | null): SlideUnit[] {
+export function buildSlideUnits(sections: Section[] | null, secondSections: Section[] | null, showSaid = true): SlideUnit[] {
     const units: SlideUnit[] = [];
+    const said = (text: string | null | undefined) => showSaid ? lines(text) : [];
     sections?.forEach((section, sectionIdx) => {
         section.subSections.forEach((subSection, subIdx) => {
             // Shown with the subsection's first reading that has a slide
@@ -97,8 +98,8 @@ export function buildSlideUnits(sections: Section[] | null, secondSections: Sect
                     sectionId: section.id,
                     sectionTitle: section.title,
                 };
-                const subIntro = subIntroShown ? [] : lines(subSection.introduction);
-                const secondSubIntro = subIntroShown ? [] : lines(second.subSection?.introduction);
+                const subIntro = subIntroShown ? [] : said(subSection.introduction);
+                const secondSubIntro = subIntroShown ? [] : said(second.subSection?.introduction);
 
                 if (hasVerses(reading)) {
                     const ref = readingRef(reading);
@@ -114,9 +115,9 @@ export function buildSlideUnits(sections: Section[] | null, secondSections: Sect
                         secondHead: secondReading ? { label: secondLabel, main: readingRef(secondReading) } : null,
                         rows: [
                             ...saidRows('intro', 's', subIntro, other(secondSubIntro)),
-                            ...saidRows('intro', 'r', lines(reading.introduction), other(lines(secondReading?.introduction))),
+                            ...saidRows('intro', 'r', said(reading.introduction), other(said(secondReading?.introduction))),
                             ...verseRows(reading, secondReading),
-                            ...saidRows('end', 'e', lines(reading.conclusion), other(lines(secondReading?.conclusion))),
+                            ...saidRows('end', 'e', said(reading.conclusion), other(said(secondReading?.conclusion))),
                         ],
                     });
                     subIntroShown = true;
@@ -124,6 +125,8 @@ export function buildSlideUnits(sections: Section[] | null, secondSections: Sect
                 else if (reading.html) {
                     const title = plainText(reading.title);
                     const secondReading = second.reading?.html ? second.reading : undefined;
+                    const pieces = (of: Reading, intro: string[]) =>
+                        storyPieces(of.html, [...intro, ...said(of.introduction)], said(of.conclusion));
                     units.push({
                         ...base,
                         kind: 'story',
@@ -132,7 +135,7 @@ export function buildSlideUnits(sections: Section[] | null, secondSections: Sect
                         navSubtitle: subSection.title ? title : '',
                         head: { label, main: title },
                         secondHead: secondReading ? { label: secondLabel, main: plainText(secondReading.title) } : null,
-                        ...levelSaid(storyPieces(reading, subIntro), secondReading ? storyPieces(secondReading, secondSubIntro) : null),
+                        ...levelSaid(pieces(reading, subIntro), secondReading ? pieces(secondReading, secondSubIntro) : null),
                     });
                     subIntroShown = true;
                 }
@@ -162,16 +165,16 @@ function saidRows(said: SaidKind, prefix: string, primary: string[], secondary: 
     return groups.map(([a, b], i) => ({ key: `${prefix}${i}`, primary: linesHtml(a), secondary: linesHtml(b), said }));
 }
 
-/** A story's pieces, after its subsection's introduction and its own, before its conclusion. */
-function storyPieces(reading: Reading, subIntro: string[]): StoryPiece[] {
+/** A story's pieces, after its introductions (its subsection's and its own), before its conclusion. */
+function storyPieces(html: string, intro: string[], conclusion: string[]): StoryPiece[] {
     const pieces: StoryPiece[] = [];
     const add = (more: StoryPiece[]) => {
         const para = pieces.length ? pieces[pieces.length - 1]!.para + 1 : 0;
         pieces.push(...more.map(piece => ({ ...piece, para: piece.para + para })));
     };
-    add(saidPieces('intro', [...subIntro, ...lines(reading.introduction)]));
-    add(splitStory(reading.html));
-    add(saidPieces('end', lines(reading.conclusion)));
+    add(saidPieces('intro', intro));
+    add(splitStory(html));
+    add(saidPieces('end', conclusion));
     return pieces;
 }
 

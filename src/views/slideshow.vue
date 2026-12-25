@@ -8,7 +8,7 @@ import { Capacitor } from '@capacitor/core';
 import { StatusBar } from '@capacitor/status-bar';
 import { useReadings } from '@/store/readings';
 import { useSlideshow, type SlideshowSpot } from '@/store/slideshow';
-import { buildSlideUnits, type NavGroup, type SlideUnit } from '@/helpers/slideshow';
+import { buildSlideUnits, type NavGroup, type SlideUnit, type StoryUnit } from '@/helpers/slideshow';
 import { findLanguage, languageDir } from '@/helpers/languages';
 import { getCopticMonth } from '@/helpers/copticMonth';
 import formatDate from '@/helpers/formatDate';
@@ -50,7 +50,8 @@ const ownLangs = computed<SlideLangs>(() => {
         secondary: secondId && secondId !== primaryId ? langAttrs(secondId) : null,
     };
 });
-const units = computed(() => buildSlideUnits(readings.sections, ownLangs.value.secondary ? readings.secondSections : null));
+const units = computed(() => buildSlideUnits(
+    readings.sections, ownLangs.value.secondary ? readings.secondSections : null, slideshow.showSaid));
 
 // With a second screen, the slideshow there opens a copy of itself on the main
 // screen (helpers/slideshowScreens.ts). The copy cuts nothing: it draws the slides
@@ -115,6 +116,12 @@ else if (readings.currentSection)
     // Opened from the readings: start on the section being read
     spot = { sectionId: readings.currentSection.id };
 
+// Story pieces are counted from the story's own first one: the same with its
+// introduction shown or hidden
+function introLength(u: StoryUnit): number {
+    return u.pieces.filter(piece => piece.said === 'intro').length;
+}
+
 function spotAt(d: SlideDeck, i: number): SlideshowSpot | null {
     const s = d.slides[i];
     const u = s && d.units[s.unit];
@@ -122,7 +129,7 @@ function spotAt(d: SlideDeck, i: number): SlideshowSpot | null {
         return null;
     return {
         unitKey: u.key,
-        row: u.kind === 'verses' ? u.rows[s.from]?.key : s.from,
+        row: u.kind === 'verses' ? u.rows[s.from]?.key : s.from - introLength(u),
         group: u.group,
         sectionId: u.sectionId,
     };
@@ -146,12 +153,16 @@ function findSpot(d: SlideDeck, at: SlideshowSpot | null): number {
             const reading = d.units[u]!;
             const row = reading.kind === 'verses'
                 ? reading.rows.findIndex(r => r.key === at.row)
-                : typeof at.row === 'number' ? at.row : -1;
+                : typeof at.row === 'number' ? at.row + introLength(reading) : -1;
             for (let i = start; i < end; i++) {
                 const s = d.slides[i]!;
                 if (row >= s.from && row < s.to)
                     return i;
             }
+            // On a conclusion that is now hidden: the end of its reading
+            const pastEnd = reading.kind === 'verses' ? String(at.row).startsWith('e') : row >= reading.pieces.length;
+            if (pastEnd)
+                return Math.max(start, end - 1);
         }
         return Math.min(start, d.slides.length - 1);
     }
@@ -582,10 +593,10 @@ onBeforeUnmount(() => {
             </div>
         </div>
         <SlideshowControls :visible="controlsVisible" :label="positionLabel" :date-label="dateLabel" :groups="groups"
-            :current="slide?.unit ?? -1" :zoom="slideshow.zoom" :fullscreen="fullscreen"
-            :fullscreen-supported="fullscreenSupported" @go="goToUnit" @zoom="setZoom" @fullscreen="toggleFullscreen"
-            @second="setSecond" @exit="exit" @menus="menusOpen = $event" @hover="bandHovered = $event"
-            @reveal="showControls" />
+            :current="slide?.unit ?? -1" :zoom="slideshow.zoom" :show-said="slideshow.showSaid" :fullscreen="fullscreen"
+            :fullscreen-supported="fullscreenSupported" @go="goToUnit" @zoom="setZoom"
+            @said="slideshow.showSaid = $event" @fullscreen="toggleFullscreen" @second="setSecond" @exit="exit"
+            @menus="menusOpen = $event" @hover="bandHovered = $event" @reveal="showControls" />
         <div class="ss-progress" :style="{ width: progress }" />
     </div>
 </template>
@@ -754,6 +765,10 @@ onBeforeUnmount(() => {
     flex: 1;
     min-height: 0;
     overflow: hidden;
+    /* Room above the first line, which stays where it is: the vowel marks of an
+       Arabic verse rise above their line, and were cut at the top of the slide */
+    margin-top: -0.3em;
+    padding-top: 0.3em;
     font-size: calc(1em * var(--ss-fit, 1));
 }
 

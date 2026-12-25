@@ -18,6 +18,8 @@ const props = defineProps<{
     /** The unit on screen */
     current: number,
     zoom: number,
+    /** The introductions and conclusions, in red, are on the slides */
+    showSaid: boolean,
     fullscreen: boolean,
     fullscreenSupported: boolean,
 }>();
@@ -25,6 +27,7 @@ const props = defineProps<{
 const emit = defineEmits<{
     (e: 'go', unit: number): void,
     (e: 'zoom', value: number): void,
+    (e: 'said', show: boolean): void,
     (e: 'fullscreen'): void,
     (e: 'second', id: number | null): void,
     (e: 'exit'): void,
@@ -135,6 +138,10 @@ function onBandDown() {
                                 @click="emit('zoom', zoom + 0.1)" />
                         </div>
                     </div>
+                    <div class="ss-settings-row ss-settings-row--switch">
+                        <v-switch :model-value="showSaid" @update:model-value="emit('said', !!$event)"
+                            :label="t('slideshow.said')" color="primary" density="compact" hide-details inset />
+                    </div>
                     <div class="ss-settings-row">
                         <ThemePicker />
                     </div>
@@ -231,6 +238,20 @@ function onBandDown() {
 
 .ss-settings-row + .ss-settings-row {
     border-top: 1px solid rgba(var(--v-theme-on-surface), 0.07);
+}
+
+.ss-settings-row--switch {
+    padding-block: 4px;
+}
+
+/* The label first, the switch at the end of the line */
+.ss-settings-row--switch :deep(.v-selection-control) {
+    flex-direction: row-reverse;
+}
+
+.ss-settings-row--switch :deep(.v-label) {
+    padding-inline: 0 12px;
+    font-size: 0.85em;
 }
 
 .ss-second {
