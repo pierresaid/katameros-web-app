@@ -7,6 +7,7 @@ import SynaxariumStory from '@/views/synaxarium-story.vue'
 import Feasts from '@/views/feasts.vue'
 import NotFound from '@/views/not-found.vue'
 import RedirectHome from '@/views/redirect-home.vue'
+import { loadSlideshow } from '@/helpers/loadSlideshow'
 import { LANG_PATTERN, SYNAX_LANG_PATTERN } from '@/consts/supportedLangs'
 
 // Pages are prerendered as <path>/index.html, which the host only serves for the
@@ -31,9 +32,9 @@ export const routes: Array<RouteRecordRaw> = [
   { path: `/:lang${LANG_PATTERN}/feasts/`, component: Feasts, name: 'feasts' },
   { path: `/:lang${LANG_PATTERN}/about/`, component: About, name: 'about' },
   { path: `/:lang${LANG_PATTERN}/contact/`, component: Contact, name: 'contact' },
-  // Full screen, without the header and the menu (see App.vue); loaded on demand
+  // Full screen, without the header and the menu (see App.vue); not in the main file
   {
-    path: `/:lang${LANG_PATTERN}/slideshow/`, component: () => import('@/views/slideshow.vue'), name: 'slideshow',
+    path: `/:lang${LANG_PATTERN}/slideshow/`, component: loadSlideshow, name: 'slideshow',
     meta: { immersive: true },
   },
   { path: `/:lang${LANG_PATTERN}/:pathMatch(.*)*`, component: NotFound, name: 'not-found' },

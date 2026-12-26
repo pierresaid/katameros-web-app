@@ -79,6 +79,16 @@ export const createApp = ViteSSG(
       vuetify.locale.current.value = lang
       setVeeValidateLocale(lang)
     })
+
+    // A page whose file is gone since a new version was published (see
+    // helpers/loadSlideshow.ts): ask the host for the page itself, which comes
+    // with the new version's files. Not when it is the page being loaded.
+    if (isClient) {
+      router.onError((_error, to) => {
+        if (to.path !== window.location.pathname)
+          window.location.assign(to.fullPath)
+      })
+    }
   },
   // The browser adopts the prerendered page it starts on, instead of drawing it again
   { hydration: hydrating },

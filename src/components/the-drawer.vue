@@ -9,7 +9,7 @@ import ZoomPicker from './zoom-picker.vue';
 import SecondLangPicker from './second-lang-picker.vue';
 import SecondLangDisplayMode from './second-lang-display-mode.vue';
 import { useI18n } from 'vue-i18n';
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useReadings } from '@/store/readings.js';
 import { hydrating } from '@/helpers/hydrating';
 import { useCurrentLang } from '@/composables/useCurrentLang';
@@ -17,6 +17,7 @@ import { SYNAX_LANGS } from '@/consts/supportedLangs';
 import { useDisplay } from 'vuetify';
 import { useBackClose } from '@/composables/useBackClose';
 import { COPY_HASH, presentSlideshow } from '@/helpers/slideshowScreens';
+import { preloadSlideshow } from '@/helpers/loadSlideshow';
 import { track } from '@/helpers/track';
 import { useRouter } from 'vue-router';
 const menu = useMenu()
@@ -38,6 +39,8 @@ const { t } = useI18n()
 const readings = useReadings();
 const lang = useCurrentLang();
 const router = useRouter();
+
+onMounted(preloadSlideshow)
 
 function openSlideshow() {
     // The browser only allows fullscreen during the click itself, so ask now,
