@@ -640,6 +640,29 @@ function steadySizes(sizes: number[]): number[] {
     return steady.map(size => Math.floor(size * 1000) / 1000);
 }
 
+// A window hidden by another one, or a tab behind another, gets no animation
+// frames, and its fonts may never be said to be ready. Its slides are cut all
+// the same: the copy on the main screen shows them (helpers/slideshowScreens.ts).
+const FRAME_LIMIT = 250;
+const FONTS_LIMIT = 1000;
+
+function fontsReady(): Promise<unknown> {
+    const ready = document.fonts?.ready;
+    if (!ready)
+        return Promise.resolve();
+    return new Promise<void>(resolve => {
+        const done = () => {
+            clearInterval(timer);
+            resolve();
+        };
+        const timer = setInterval(() => {
+            if (document.hidden)
+                done();
+        }, FONTS_LIMIT);
+        ready.then(done, done);
+    });
+}
+
 /**
  * Cuts the readings into slides that fit the screen: whole verses (or whole
  * sentences of a story) as many as fit, measured on hidden copies of the
@@ -662,6 +685,7 @@ export function useSlidePagination(options: {
     const deck = shallowRef<SlideDeck>({ units: [], slides: [], starts: [] });
     let run = 0;
     let frameRequest = 0;
+    let frameTimer: ReturnType<typeof setTimeout> | undefined;
     let resizeTimer: ReturnType<typeof setTimeout> | undefined;
     let observer: ResizeObserver | null = null;
     let lastSize = '';
@@ -670,16 +694,24 @@ export function useSlidePagination(options: {
     function schedule() {
         if (!mounted || frameRequest || options.enabled?.value === false)
             return;
-        frameRequest = requestAnimationFrame(() => {
-            frameRequest = 0;
+        const start = () => {
+            cancelFrame();
             void cutAll();
-        });
+        };
+        frameRequest = requestAnimationFrame(start);
+        frameTimer = setTimeout(start, FRAME_LIMIT);
+    }
+
+    function cancelFrame() {
+        cancelAnimationFrame(frameRequest);
+        clearTimeout(frameTimer);
+        frameRequest = 0;
     }
 
     async function cutAll() {
         const current = ++run;
         // Measuring with a fallback font would cut in the wrong places
-        await document.fonts?.ready;
+        await fontsReady();
         if (current !== run || !mounted || options.enabled?.value === false)
             return;
         const frame = options.frame.value;
@@ -742,8 +774,7 @@ export function useSlidePagination(options: {
     onBeforeUnmount(() => {
         mounted = false;
         run++;
-        cancelAnimationFrame(frameRequest);
-        frameRequest = 0;
+        cancelFrame();
         clearTimeout(resizeTimer);
         observer?.disconnect();
         document.fonts?.removeEventListener?.('loadingdone', schedule);

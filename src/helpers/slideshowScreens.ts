@@ -1,6 +1,6 @@
 import type { SlideUnit } from './slideshow';
 import type { Slide, SlideLangs } from '../composables/useSlidePagination';
-import { canFullscreen, enterFullscreen } from './fullscreen';
+import { canFullscreen, enterFullscreen, isFullscreen } from './fullscreen';
 
 // A computer with a second screen (a projector, a TV) that extends the desktop:
 // the slideshow goes fullscreen on that screen, and a second window, the copy,
@@ -55,6 +55,14 @@ export type CopyMessage =
 const MESSAGE_KEY = 'katamerosSlideshow';
 const COPY_WINDOW = 'katameros-slideshow-copy';
 
+// A Mac takes its time to go fullscreen on another screen (see arrivedOn). The
+// browser lets the copy open for 5 seconds after the fullscreen request: a
+// little less, and the window still for as long as the last animation lasts
+const ARRIVAL_LIMIT = 4200;
+const ARRIVAL_STILL = 1000;
+// After the copy opens, when to check that it did not take the slideshow's place
+const COPY_CHECK = 1500;
+
 let copyWindow: Window | null = null;
 
 /** Another screen extends the desktop, and the browser can place windows on it. */
@@ -93,9 +101,53 @@ export async function presentSlideshow(copyAddress: string): Promise<void> {
         // The click is too far back (the question took long): the fullscreen button does it again
         return;
     }
-    // Opened right after, from the same click; on another screen it leaves the fullscreen as it is
-    if (home && !copyOpen())
-        openCopy(copyAddress, home);
+    // Opened after it, from the same click; on another screen it leaves the fullscreen as it is
+    if (!home || !await arrivedOn(details, target))
+        return;
+    // Closed, or out of fullscreen, while its window was on its way
+    if (!isFullscreen() || copyOpen())
+        return;
+    const seen = !document.hidden;
+    openCopy(copyAddress, home);
+    // The copy hid the slideshow (opened as a tab over it, or macOS shows only
+    // one of the two): better the slides alone, on the second screen
+    setTimeout(() => {
+        if (seen && document.hidden)
+            closeCopy();
+    }, COPY_CHECK);
+}
+
+/**
+ * Whether the slideshow's window is on that screen. On a Mac, Chrome says that
+ * the page is fullscreen at once, while its window is still to leave its own
+ * fullscreen (the green button), slide to the other screen, then grow there.
+ * A copy opened meanwhile, for the screen the window has not left yet, opened
+ * as a new tab over the slideshow when Chrome was in full screen: the slideshow
+ * was hidden, and neither screen showed the slides. So wait until it is there
+ * and still. Other systems move the window at once.
+ */
+function arrivedOn(details: ScreenDetails, target: ScreenDetailed): Promise<boolean> {
+    if (!/^Mac/.test(navigator.platform))
+        return Promise.resolve(true);
+    const start = performance.now();
+    let place = '';
+    let since = start;
+    return new Promise(resolve => {
+        const check = () => {
+            const now = performance.now();
+            const there = details.currentScreen === target;
+            const newPlace = [there, window.screenX, window.screenY, window.outerWidth, window.outerHeight].join();
+            if (newPlace !== place) {
+                place = newPlace;
+                since = now;
+            }
+            if ((there && now - since >= ARRIVAL_STILL) || now - start >= ARRIVAL_LIMIT)
+                resolve(there);
+            else
+                setTimeout(check, 100);
+        };
+        check();
+    });
 }
 
 // Answering the browser's question takes the focus from the page for a moment,
